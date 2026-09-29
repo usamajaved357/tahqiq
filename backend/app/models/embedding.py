@@ -1,15 +1,13 @@
-from pgvector.sqlalchemy import HALFVEC
+from pgvector.sqlalchemy import BIT
 from sqlalchemy import Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.core.embedding_client import EMBEDDING_DIM
 
-# multilingual-e5-small: 384 dims, stored as halfvec (16-bit float) instead of
-# vector (32-bit float) to cut embeddings storage ~5x — see Phase 2 sizing
-# discussion. Table is empty pre-Phase-2, so this is a clean type change, not
-# a data migration.
-EMBEDDING_DIM = 384
+# bge-m3 vectors stored as their sign bits (bit(1024), 128 bytes), searched by
+# Hamming distance — see app/core/embedding_client.py for the measurements.
 
 
 class Embedding(Base):
@@ -18,5 +16,5 @@ class Embedding(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    embedding: Mapped[list[float] | None] = mapped_column(HALFVEC(EMBEDDING_DIM))
+    embedding: Mapped[str | None] = mapped_column(BIT(EMBEDDING_DIM))
     metadata_: Mapped[dict | None] = mapped_column("metadata", JSONB)

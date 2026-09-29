@@ -21,7 +21,9 @@ class Ayah(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     surah_id: Mapped[int] = mapped_column(ForeignKey("surahs.id"))
     ayah_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    text_ar: Mapped[str] = mapped_column(Text, nullable=False)
+    text_ar: Mapped[str] = mapped_column(Text, nullable=False)  # Uthmani, for display
+    # standard orthography (Tanzil simple-clean), for search only
+    text_ar_search: Mapped[str | None] = mapped_column(Text)
     juz: Mapped[int | None] = mapped_column(Integer)
     page: Mapped[int | None] = mapped_column(Integer)
 

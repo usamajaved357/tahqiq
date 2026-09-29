@@ -1,0 +1,192 @@
+"""RetrievalService logic with fake repositories — no database, no model."""
+from app.repositories.ayah_repository import AyahRecord
+from app.repositories.embedding_repository import VectorHit
+from app.repositories.hadith_repository import HadithRecord
+from app.services.grades import grade_category, passes_grade_filter
+from app.services.retrieval_service import RetrievalService, fuse
+
+
+class FakeEmbedder:
+    def embed_query(self, query):
+        return [0.0] * 384
+
+
+class FakeEmbeddings:
+    def __init__(self, ayah=(), hadith=()):
+        self.hits = {"ayah": list(ayah), "hadith": list(hadith)}
+
+    def search(self, vector, source_type, limit):
+        return [VectorHit(i, "ar", 0.9 - n / 100) for n, i in enumerate(self.hits[source_type][:limit])]
+
+
+class FakeAyahs:
+    def __init__(self, recs, keyword=()):
+        self.recs, self.kw = recs, list(keyword)
+
+    def get_many(self, ids, languages):
+        return {i: self.recs[i] for i in ids if i in self.recs}
+
+    def keyword_search(self, query, limit):
+        return self.kw[:limit]
+
+    def surah_names(self):
+        return {2: ["Al-Baqara", "سورة البقرة"], 112: ["Al-Ikhlaas", "سورة الإخلاص"]}
+
+    def find_ids(self, surah, ayah_from, ayah_to, max_ayahs):
+        return [i for i, r in self.recs.items() if r.surah_number == surah
+                and (ayah_from is None or ayah_from <= r.ayah_number <= ayah_to)][:max_ayahs]
+
+
+class FakeHadith:
+    def __init__(self, recs, keyword=()):
+        self.recs, self.kw = recs, list(keyword)
+
+    def get_many(self, ids, languages):
+        return {i: self.recs[i] for i in ids if i in self.recs}
+
+    def keyword_search(self, query, limit):
+        return self.kw[:limit]
+
+    def find_by_number(self, collection, number):
+        return next((i for i, r in self.recs.items() if r.collection == collection and r.hadith_number == number), None)
+
+
+def H(i, coll, num, related=(), grades=(), en=None):
+    return HadithRecord(i, coll, None, 1, "Book", None, str(num), f"نص {i}", list(related), "unverified",
+                        {"en": en} if en else {}, list(grades))
+
+
+def service(hadith_recs, sem=(), kw=(), ayahs=None, ayah_sem=(), ayah_kw=()):
+    return RetrievalService(FakeEmbedder(), FakeEmbeddings(ayah_sem, sem),
+                            FakeAyahs(ayahs or {}, ayah_kw), FakeHadith(hadith_recs, kw))
+
+
+def test_fuse_rewards_agreement_and_keeps_first_rank_only():
+    order, score, via = fuse({"semantic": [1, 2, 3, 1], "keyword": [3, 4]})
+    assert order[0] == 3  # found by both lists
+    assert via[3] == ["semantic", "keyword"]
+    assert set(order) == {1, 2, 3, 4}
+
+
+def test_grade_categories():
+    assert grade_category("Hasan Sahih") == "sahih"
+    assert grade_category("Daif Isnaad") == "da_if"
+    assert grade_category("Sahih Isnaad Mursal") == "da_if"
+    assert grade_category("Isnaad Hasan") == "hasan"
+    assert grade_category("Batil") == "mawdu"
+    assert grade_category("Maqtu") is None
+    assert grade_category("-") is None
+
+
+def test_grade_filter_any_grading_and_ungraded():
+    assert passes_grade_filter([], None)  # no filter: everything, even ungraded
+    assert not passes_grade_filter([], ["sahih"])
+    assert passes_grade_filter([], ["sahih", "ungraded"])
+    # two scholars disagree: passes if ANY grading is in the selected set
+    assert passes_grade_filter(["Daif", "Hasan"], ["hasan"])
+    assert not passes_grade_filter(["Daif"], ["sahih", "hasan"])
+
+
+def test_hit_expands_to_its_cross_referenced_versions():
+    recs = {
+        1: H(1, "Sunan Abu Dawud", 10, related=[2, 3], grades=[("Al-Albani", "Sahih")]),
+        2: H(2, "Sahih al-Bukhari", 5, related=[1, 3]),
+        3: H(3, "Musnad Ahmad", "٧", related=[1, 2]),
+    }
+    res = service(recs, sem=[1]).retrieve("q")
+    assert len(res.hadith) == 1
+    versions = res.hadith[0].versions
+    assert [v.hadith_id for v in versions] == [1, 2, 3]  # direct hit first, then book order
+    assert versions[0].direct_hit and not versions[1].direct_hit
+    assert versions[0].gradings == [{"grader": "Al-Albani", "grade": "Sahih", "category": "sahih"}]
+
+
+def test_linked_hits_share_one_group_but_a_shared_related_version_does_not_merge():
+    recs = {
+        1: H(1, "Sahih Muslim", 1, related=[2, 9]),
+        2: H(2, "Sahih al-Bukhari", 2, related=[1]),
+        5: H(5, "Sunan Ibn Majah", 5, related=[9]),
+        9: H(9, "Musnad Ahmad", "٩", related=[1, 5]),  # composite hub linked to both reports
+    }
+    res = service(recs, sem=[1, 5, 2]).retrieve("q")
+    groups = [[v.hadith_id for v in g.versions] for g in res.hadith]
+    assert groups[0][:2] == [2, 1] or set(groups[0][:2]) == {1, 2}  # hits 1 and 2 linked -> one report
+    assert any(5 in g for g in groups[1:])  # 5 stays its own report
+    assert sum(g.count(9) for g in groups) == 1  # the shared version appears once
+
+
+def test_grade_filter_drops_hits_and_related_versions():
+    recs = {
+        1: H(1, "Sunan Abu Dawud", 1, related=[2], grades=[("Al-Albani", "Daif")]),
+        3: H(3, "Sunan Abu Dawud", 3, related=[4], grades=[("Al-Albani", "Sahih")]),
+        4: H(4, "Jami At-Tirmidhi", 4, related=[3], grades=[("Al-Albani", "Daif")]),
+    }
+    res = service(recs, sem=[1, 3]).retrieve("q", grade_filter=["sahih"])
+    assert [[v.hadith_id for v in g.versions] for g in res.hadith] == [[3]]
+
+
+def test_translation_falls_back_to_english():
+    recs = {1: H(1, "Sahih al-Bukhari", 1, en="Actions are by intentions")}
+    v = service(recs, sem=[1]).retrieve("q", user_language="ur").hadith[0].versions[0]
+    assert (v.translation_language, v.translation) == ("en", "Actions are by intentions")
+
+
+def test_quran_hits_carry_translation_and_match_source():
+    ayahs = {7: AyahRecord(7, 2, "البقرة", "Al-Baqara", 255, "الله لا اله الا هو", {"en": ("Saheeh International", "Allah - there is no deity")})}
+    res = service({}, ayahs=ayahs, ayah_sem=[7], ayah_kw=[7]).retrieve("kursi")
+    a = res.quran[0]
+    assert (a.surah, a.ayah, a.translator) == (2, 255, "Saheeh International")
+    assert a.matched_by == ["semantic", "keyword"]
+
+
+def test_reference_parser():
+    from app.services.reference_parser import AyahRef, HadithRef, ReferenceParser
+    p = ReferenceParser({2: ["Al-Baqara", "سُورَةُ البَقَرَةِ"], 112: ["Al-Ikhlaas", "سُورَةُ الإِخۡلَاصِ"], 36: ["Yaseen", "سُورَةُ يسٓ"]})
+    assert p.parse("Ayat al-Kursi") == ([AyahRef(2, 255, 255)], [])
+    assert p.parse("what does 2:285-286 say") == ([AyahRef(2, 285, 286)], [])
+    assert p.parse("Surah al-Ikhlas equals a third") == ([AyahRef(112)], [])
+    assert p.parse("سورة الإخلاص") == ([AyahRef(112)], [])
+    assert p.parse("surah yasin") == ([AyahRef(36)], [])
+    assert p.parse("Bukhari 1") == ([], [HadithRef("Sahih al-Bukhari", "1")])
+    assert p.parse("Musnad Ahmad 4863") == ([], [HadithRef("Musnad Ahmad", "٤٨٦٣")])
+    assert p.parse("Muslim and Christian relations") == ([], [])
+    assert p.parse("fasting is prescribed for you") == ([], [])
+
+
+def test_referenced_hadith_comes_first_even_when_filtered_out():
+    recs = {1: H(1, "Sunan Abu Dawud", 23, grades=[("Al-Albani", "Daif")]),
+            2: H(2, "Sahih al-Bukhari", 5, grades=[("Ijma (Sahihayn)", "Sahih")])}
+    res = service(recs, sem=[2]).retrieve("Abu Dawud 23", grade_filter=["sahih"])
+    firsts = [g.versions[0] for g in res.hadith]
+    assert (firsts[0].hadith_id, firsts[0].matched_by) == (1, ["reference"])
+    assert [v.hadith_id for v in firsts] == [1, 2]
+
+
+def test_named_passage_ayah_comes_first():
+    ayahs = {7: AyahRecord(7, 2, "البقرة", "Al-Baqara", 255, "الله لا اله الا هو", {}),
+             8: AyahRecord(8, 2, "البقرة", "Al-Baqara", 1, "الم", {})}
+    res = service({}, ayahs=ayahs, ayah_sem=[8]).retrieve("Ayat al-Kursi")
+    assert [(a.ayah, a.matched_by) for a in res.quran] == [(255, ["reference"]), (1, ["semantic"])]
+
+
+def test_same_text_in_the_same_book_is_one_group():
+    # one report under two numbers (e.g. Bukhari 5323/5324), not linked in the data
+    long = "حدثنا عبد الله بن يوسف قال اخبرنا مالك عن نافع عن ابن عمر ان رسول الله صلى الله عليه وسلم قال"
+    recs = {1: H(1, "Sahih al-Bukhari", 5323), 2: H(2, "Sahih al-Bukhari", 5324), 3: H(3, "Sahih Muslim", 10),
+            4: H(4, "Sahih al-Bukhari", 7), 5: H(5, "Sahih al-Bukhari", 8)}
+    recs[1].text_ar = recs[2].text_ar = recs[3].text_ar = long
+    recs[4].text_ar = recs[5].text_ar = "وحدثنا قتيبة عن مالك نحوه"  # short: repeats without being one report
+    groups = service(recs, sem=[1, 4, 3, 2, 5]).retrieve("q").hadith
+    nums = [sorted(v.hadith_number for v in g.versions) for g in groups]
+    assert ["5323", "5324"] in nums
+    assert ["10"] in nums  # same text in another book is not grouped without a link
+    assert ["7"] in nums and ["8"] in nums
+
+
+def test_semantic_hits_below_min_similarity_are_dropped_but_keyword_hits_stay():
+    # fake similarities: 0.90, 0.89, 0.88, ...
+    ayahs = {i: AyahRecord(i, 2, "البقرة", "Al-Baqara", i, f"آية {i}") for i in range(1, 6)}
+    svc = RetrievalService(FakeEmbedder(), FakeEmbeddings(ayah=[1, 2, 3, 4]), FakeAyahs(ayahs, keyword=[5]),
+                           FakeHadith({}), min_similarity=0.885)
+    got = {a.ayah for a in svc.retrieve("q").quran}
+    assert got == {1, 2, 5}

@@ -10,3 +10,4 @@ anthropic
 python-dotenv
 httpx
 pytest
+sentence-transformers  # embeddings (app/core/embedding_client.py); pulls in torch
