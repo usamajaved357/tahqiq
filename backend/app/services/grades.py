@@ -7,15 +7,37 @@ grader are always what the user is shown — the category is only used to decide
 whether a hadith passes the filter, never displayed as the verdict.
 """
 import re
+import unicodedata
+
+from app.core.arabic import DIACRITICS_RE, TATWEEL
 
 CATEGORIES = ("sahih", "hasan", "da_if", "mawdu")
 UNGRADED = "ungraded"
 
 _MAWDU = re.compile(r"mawdu|maudu|batil|fabricat|موضوع|باطل", re.I)
 # mursal (companion missing) and ma'lul (hidden defect) are weak by definition
-_DAIF = re.compile(r"da'?if|daeef|dhaif|munkar|shadh|weak|mursal|ma'?lool|ma'?lul|ضعيف|منكر|شاذ|مرسل|معلول", re.I)
-_SAHIH = re.compile(r"sahih|saheeh|صحيح|mutawatir", re.I)
+_DAIF = re.compile(r"da'?\s?if|dai'?f|daeef|dhaif|munkar|shadh|weak|mursal|ma'?lool|ma'?lul|ضعيف|منكر|شاذ|مرسل|معلول", re.I)
+# "muttafaqun 'alayh" / "agreed upon" = reported by both al-Bukhari and Muslim
+_SAHIH = re.compile(r"sahih|saheeh|صحيح|mutawatir|muttafaq|agreed upon|متفق عليه", re.I)
 _HASAN = re.compile(r"hasan|حسن", re.I)
+# "qawi" / "jayyid" (strong / good isnad) are deliberately NOT mapped: open user
+# decision in docs/HADITH_CROSS_REFERENCING.md; until then they count as ungraded.
+
+# spellings the patterns above should not have to know: transliteration marks
+# (Ṣaḥīḥ, Ḍaʿīf), curly / modifier apostrophes (Da’if, Daʿif) and the
+# Persian/Urdu letter forms used in some Arabic grades (صحیح, إسنادہ)
+_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʿ": "'", "ʾ": "'", "`": "'", "´": "'",
+                              "ی": "ي", "ى": "ي", "ہ": "ه", "ۃ": "ة", "ک": "ك"})
+
+
+def _fold(raw: str) -> str:
+    # Arabic: drop harakat and tatweel (صَحِيحٌ, صـحـيـح -> صحيح); Latin: drop
+    # combining marks only (Ṣ -> S, ī -> i); Arabic letters themselves are kept
+    raw = DIACRITICS_RE.sub("", raw).replace(TATWEEL, "")
+    decomposed = unicodedata.normalize("NFKD", raw.translate(_APOSTROPHES))
+    out = "".join(c for c in decomposed
+                  if not (unicodedata.combining(c) and "̀" <= c <= "ͯ"))
+    return unicodedata.normalize("NFC", out)
 
 
 def grade_category(raw: str | None) -> str | None:
@@ -25,6 +47,7 @@ def grade_category(raw: str | None) -> str | None:
     counts as sahih."""
     if not raw or not raw.strip():
         return None
+    raw = _fold(raw)
     if _MAWDU.search(raw):
         return "mawdu"
     if _DAIF.search(raw):

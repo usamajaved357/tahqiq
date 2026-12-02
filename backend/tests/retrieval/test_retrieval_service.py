@@ -78,6 +78,30 @@ def test_grade_categories():
     assert grade_category("-") is None
 
 
+def test_grade_categories_sunnah_com_spellings():
+    # spellings found in the sunnah.com data (2026-12-02)
+    assert grade_category("Ṣaḥīḥ") == "sahih"
+    assert grade_category("Sahīh") == "sahih"
+    assert grade_category("Ḥasan") == "hasan"
+    assert grade_category("Da’if") == "da_if"
+    assert grade_category("Ḍaʿīf") == "da_if"
+    assert grade_category("Da if") == "da_if"
+    assert grade_category("Dai'f (Darussalam) [ because it is interrupted]") == "da_if"
+    assert grade_category("Isnād Da'īf Jiddan") == "da_if"
+    assert grade_category("Muttafaqun 'alayh") == "sahih"
+    assert grade_category("Agreed upon") == "sahih"
+    assert grade_category("صحیح") == "sahih"          # Persian yeh
+    assert grade_category("إسنادہ ضعيف") == "da_if"
+    assert grade_category("لم تتمّ دراسته") is None    # "not yet studied"
+    assert grade_category("Qawi (Darussalam)") is None  # open decision: qawi stays ungraded
+    assert grade_category("1819") is None
+    assert grade_category("صَحِيحٌ") == "sahih"         # harakat
+    assert grade_category("صـحـيـح") == "sahih"         # tatweel
+    assert grade_category("مُتَّفَقٌ عَلَيْهِ") == "sahih"
+    assert grade_category("ضَعِيف جدا") == "da_if"
+    assert grade_category("حـسـن") == "hasan"
+
+
 def test_grade_filter_any_grading_and_ungraded():
     assert passes_grade_filter([], None)  # no filter: everything, even ungraded
     assert not passes_grade_filter([], ["sahih"])
