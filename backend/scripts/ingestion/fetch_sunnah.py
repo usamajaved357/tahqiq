@@ -58,18 +58,19 @@ class FetchFailed(Exception):
 
 
 class Client:
-    def __init__(self, key: str, rate: float, max_requests: int):
+    def __init__(self, key: str, rate: float, max_requests: int, tries: int = 6):
         self.key = key
+        self.tries = tries
         self.min_gap = 1.0 / rate
         self.max_requests = max_requests
         self.requests = 0
         self._last = 0.0
 
-    def get_bytes(self, path: str, params: dict | None = None) -> bytes:
+    def get_bytes(self, path: str, params: dict | None = None, tries: int | None = None) -> bytes:
         url = f"{API}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
-        for attempt in range(6):
+        for attempt in range(tries or self.tries):
             if self.requests >= self.max_requests:
                 raise SystemExit(f"stopping at {self.requests} requests (--max-requests); re-run tomorrow to resume")
             wait = self.min_gap - (time.monotonic() - self._last)
@@ -131,25 +132,31 @@ def fetch_paged(client: Client, path: str, out_stem: Path) -> list:
         page += 1
 
 
-def fetch_singles(client: Client, cdir: Path, name: str, book: dict) -> tuple[int, list]:
-    """Fallback for a book whose listing fails: every number from the book's
-    hadithStartNumber..hadithEndNumber, saved unchanged as
-    hadiths/<book>_single_<number>.json (the API's single-hadith object)."""
-    got, bad = 0, []
-    for n in range(int(book["hadithStartNumber"]), int(book["hadithEndNumber"]) + 1):
-        p = cdir / "hadiths" / f"{book['bookNumber']}_single_{n}.json"
-        try:
-            d = json.loads(p.read_bytes()) if p.exists() else None
-        except ValueError:
-            d = None
-        if not (isinstance(d, dict) and "hadithNumber" in d):
+def fetch_one_by_one(client: Client, path: str, out_stem: Path, tries: int = 2) -> tuple[list, list]:
+    """Fallback for a listing that fails: the same listing with limit=1, one
+    page per item, saved unchanged as <stem>_one_p<page>.json. A broken record
+    then fails only its own page (bukhari book 89: page 1 = chapter 0.10 /
+    hadith 6940). Returns (items, failed page numbers)."""
+    items, bad, page, total, misses = [], [], 1, None, 0
+    while total is None or page <= total:
+        p = out_stem.parent / f"{out_stem.name}_one_p{page}.json"
+        d = valid_page(p)
+        if d is None:
             try:
-                save(p, client.get_bytes(f"collections/{name}/hadiths/{n}"))
+                d = save(p, client.get_bytes(path, {"limit": 1, "page": page}, tries=tries))
             except FetchFailed as e:
-                bad.append((n, str(e)))
+                bad.append({"page": page, "error": str(e)})
+                misses += 1
+                if total is None and misses >= 10:
+                    break
+                page += 1
                 continue
-        got += 1
-    return got, bad
+        total = d.get("total") if d.get("total") is not None else total
+        items.extend(d["data"])
+        if total is None and not d.get("next"):
+            break
+        page += 1
+    return items, bad
 
 
 def fetch_collection(client: Client, out: Path, name: str) -> dict:
@@ -173,13 +180,12 @@ def fetch_collection(client: Client, out: Path, name: str) -> dict:
                 counts[kind] = None
                 failed.append({"book": bn, "kind": kind, "error": str(e)})
                 print(f"  FAILED {name} book {bn} {kind}: {e}", flush=True)
-                if kind == "hadiths":
-                    # one broken record can break the whole listing (bukhari book 89:
-                    # only 6940 fails) -> fetch the book's number range one by one
-                    got, bad = fetch_singles(client, cdir, name, b)
-                    counts[kind] = got
-                    failed.extend({"book": bn, "kind": "hadith", "number": n, "error": err} for n, err in bad)
-                    print(f"  {name} book {bn}: {got} hadith fetched singly, failed: {[n for n, _ in bad]}", flush=True)
+                # one broken record breaks the whole listing (bukhari book 89:
+                # only chapter 0.10 / hadith 6940) -> the same listing one item per page
+                items, bad = fetch_one_by_one(client, f"collections/{name}/books/{bn}/{kind}", cdir / kind / bn)
+                counts[kind] = len(items)
+                failed.extend({"book": bn, "kind": f"{kind}_one", **x} for x in bad)
+                print(f"  {name} book {bn}: {len(items)} {kind} one by one, failed pages: {[x['page'] for x in bad]}", flush=True)
         n_chapters += counts["chapters"] or 0
         n_hadith += counts["hadiths"] or 0
         print(f"  {name} book {bn}: {counts['hadiths']} hadith, {counts['chapters']} chapters  [requests {client.requests}]", flush=True)
@@ -192,8 +198,9 @@ def main() -> None:
     ap.add_argument("--collections", default=",".join(SIX_BOOKS))
     ap.add_argument("--rate", type=float, default=3.0)
     ap.add_argument("--max-requests", type=int, default=4500)
+    ap.add_argument("--tries", type=int, default=6, help="attempts per listing page (a known-broken listing needs only 2)")
     a = ap.parse_args()
-    client = Client(load_key(), a.rate, a.max_requests)
+    client = Client(load_key(), a.rate, a.max_requests, a.tries)
     a.out.mkdir(parents=True, exist_ok=True)
     p = a.out / "collections.json"
     if not valid_page(p):
