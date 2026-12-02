@@ -55,8 +55,13 @@ def norm_en(s: str | None) -> list[str]:
     return re.findall(r"[a-z]+", t.lower())
 
 
+AR_WORD = re.compile("[\u0621-\u064A]+")
+
+
 def toks_ar(s: str | None) -> list[str]:
-    return normalize_ar(s or "").split()
+    # letters only: the old copy carries punctuation glued to words and RLM marks
+    # ("الخمر\u200f.\u200f" vs "الخمر.") that would otherwise count as different words
+    return AR_WORD.findall(normalize_ar(s or ""))
 
 
 def pairs(tokens: list[str]) -> set:
