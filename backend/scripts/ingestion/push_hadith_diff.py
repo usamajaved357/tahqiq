@@ -19,7 +19,8 @@ removed, other hadith tables changed), stops it before writing.
 With --apply, in this order, each step its own short transaction(s):
   1. insert the sections the working copy added (same ids; book numbers
      parked above 200000 so they cannot clash with sections still in use);
-  2. update the changed hadiths, 500 per transaction, each guarded by its
+  2. update the changed hadiths, 500 per transaction (one statement over a
+     JSON array — one round trip per batch), each row guarded by its
      baseline hash (a row that changed meanwhile is not overwritten);
   3. delete the sections the working copy removed (only if no hadith still
      points at them);
@@ -34,6 +35,7 @@ A re-run after an interruption skips what is done and completes the rest.
 
 Usage: python -m scripts.ingestion.push_hadith_diff <baseline_url> <working_url> <target_url> [--apply]
 """
+import json
 import sys
 from collections import Counter
 
@@ -43,8 +45,30 @@ BATCH = 500
 PARK = 200000
 HADITH_COLS = "book_id, hadith_number, text_ar, narrator_chain, topic_tags, related_hadith_ids, source_dataset, verification_status"
 BOOK_COLS = "collection_id, book_number, name_en, name_ar"
-ROW_HASH = f"md5(row({HADITH_COLS})::text)"
-BOOK_HASH = f"md5(row({BOOK_COLS})::text)"
+
+
+def column_hash(cols: str) -> str:
+    """md5 over each column's own text form (chr(30) for NULL, chr(31) between).
+    Not md5(row(...)::text): a row's text form quotes values containing a
+    byte the C library calls whitespace, and macOS counts 0xA0 — a byte of
+    every Eastern Arabic digit («٢٠٧٩٣») — while Neon's Linux does not, so
+    identical rows hashed differently (12,204 false conflicts, 2026-10-02)."""
+    return "md5(" + " || chr(31) || ".join(f"coalesce(({c})::text, chr(30))" for c in cols.split(", ")) + ")"
+
+
+ROW_HASH = column_hash(HADITH_COLS)
+BOOK_HASH = column_hash(BOOK_COLS)
+ROW_HASH_H = column_hash(", ".join("h." + c for c in HADITH_COLS.split(", ")))
+# Each batch goes to the target as ONE statement over a JSON array (row by row
+# it was one round trip per row: ~5 rows/s to Neon, 2026-10-02).
+HADITH_TYPES = ("id int, book_id int, hadith_number text, text_ar text, narrator_chain text, topic_tags text[], "
+                "related_hadith_ids int[], source_dataset text, verification_status text, guard text")
+GRADE_TYPES = "h int, g text, b0 text, b1 text, b2 text, w0 text, w1 text, w2 text"
+BOOK_TYPES = "id int, collection_id int, book_number int, name_en text, name_ar text"
+
+
+def as_json(rows) -> str:
+    return json.dumps(list(rows), ensure_ascii=False, default=str)
 OTHER_TABLES = ("hadith_collections", "hadith_translations")
 GRADE_SQL = "select hadith_id, grader_name, grade, source_work, note from hadith_gradings"
 
@@ -120,27 +144,35 @@ def classify_grades(target, gp):
 
 
 def apply_grades(target, gp, todo) -> None:
-    guard = "hadith_id = :h and grader_name = :g and grade = :b0 and source_work is not distinct from :b1 and note is not distinct from :b2"
+    """Per batch, one delete / insert / update statement, each guarded by the
+    baseline values; the batch rolls back unless every row was handled."""
+    v = f"jsonb_to_recordset(cast(:rows as jsonb)) as v({GRADE_TYPES})"
+    guard = ("x.hadith_id = v.h and x.grader_name = v.g and x.grade = v.b0 "
+             "and x.source_work is not distinct from v.b1 and x.note is not distinct from v.b2")
     n = Counter()
     for i in range(0, len(todo), BATCH):
+        kinds = {"delete": [], "insert": [], "update": []}
+        for h, g in todo[i : i + BATCH]:
+            b, w = gp["base"][(h, g)], gp["work"][(h, g)]
+            row = {"h": h, "g": g, "b0": b and b[0], "b1": b and b[1], "b2": b and b[2],
+                   "w0": w and w[0], "w1": w and w[1], "w2": w and w[2]}
+            kinds["delete" if w is None else "insert" if b is None else "update"].append(row)
         with target.begin() as t:
-            for h, g in todo[i : i + BATCH]:
-                b, w = gp["base"][(h, g)], gp["work"][(h, g)]
-                args = {"h": h, "g": g}
-                if b is not None:
-                    args.update(b0=b[0], b1=b[1], b2=b[2])
-                if w is None:
-                    done = t.execute(text(f"delete from hadith_gradings where {guard}"), args).rowcount
-                elif b is None:
-                    done = t.execute(text("insert into hadith_gradings (hadith_id, grader_name, grade, source_work, note) "
-                                          "values (:h, :g, :w0, :w1, :w2) on conflict do nothing"),
-                                     {**args, "w0": w[0], "w1": w[1], "w2": w[2]}).rowcount
-                else:
-                    done = t.execute(text(f"update hadith_gradings set grade = :w0, source_work = :w1, note = :w2 where {guard}"),
-                                     {**args, "w0": w[0], "w1": w[1], "w2": w[2]}).rowcount
-                if done != 1:
-                    raise RuntimeError(f"grading {(h, g)} changed on the target meanwhile — rolled back this batch")
-                n["delete" if w is None else "insert" if b is None else "update"] += 1
+            done = Counter()
+            if kinds["delete"]:
+                done["delete"] = t.execute(text(f"delete from hadith_gradings x using {v} where {guard}"),
+                                           {"rows": as_json(kinds["delete"])}).rowcount
+            if kinds["insert"]:
+                done["insert"] = t.execute(text(f"insert into hadith_gradings (hadith_id, grader_name, grade, source_work, note) "
+                                                f"select v.h, v.g, v.w0, v.w1, v.w2 from {v} on conflict do nothing"),
+                                           {"rows": as_json(kinds["insert"])}).rowcount
+            if kinds["update"]:
+                done["update"] = t.execute(text(f"update hadith_gradings x set grade = v.w0, source_work = v.w1, note = v.w2 "
+                                                f"from {v} where {guard}"), {"rows": as_json(kinds["update"])}).rowcount
+            for k, rows in kinds.items():
+                if done[k] != len(rows):
+                    raise RuntimeError(f"gradings batch at {i}: {k} {done[k]}/{len(rows)} — changed on the target meanwhile; rolled back this batch")
+        n.update(done)
     print(f"gradings: {dict(n)}")
 
 
@@ -177,15 +209,14 @@ def apply(target, p, todo):
     print(f"sections inserted: {len(new)} (already there: {len(present)})")
 
     cols = [c.strip() for c in HADITH_COLS.split(",")]
-    sets = ", ".join(f"{c} = :{c}" for c in cols)
+    sets = ", ".join(f"{c} = v.{c}" for c in cols)
+    update = (f"update hadiths h set {sets} from jsonb_to_recordset(cast(:rows as jsonb)) as v({HADITH_TYPES}) "
+              f"where h.id = v.id and {ROW_HASH_H} = v.guard")
     moved = 0
     for i in range(0, len(todo), BATCH):
         batch = todo[i : i + BATCH]
         with target.begin() as t:
-            n = 0
-            for hid in batch:
-                n += t.execute(text(f"update hadiths set {sets} where id = :id and {ROW_HASH} = :guard"),
-                               {**p["rows"][hid], "guard": p["hb"][hid]}).rowcount
+            n = t.execute(text(update), {"rows": as_json({**p["rows"][hid], "guard": p["hb"][hid]} for hid in batch)}).rowcount
             if n != len(batch):
                 raise RuntimeError(f"batch at {i}: {len(batch) - n} rows changed on the target meanwhile — rolled back this batch")
         moved += n
@@ -199,8 +230,10 @@ def apply(target, p, todo):
         ids = p["added"] + p["books_changed"]
         if ids:
             t.execute(text("update hadith_books set book_number = -id where id = any(:ids)"), {"ids": ids})
-            t.execute(text("update hadith_books set collection_id = :collection_id, book_number = :book_number, "
-                           "name_en = :name_en, name_ar = :name_ar where id = :id"), [p["books"][i] for i in ids])
+            t.execute(text("update hadith_books b set collection_id = v.collection_id, book_number = v.book_number, "
+                           "name_en = v.name_en, name_ar = v.name_ar "
+                           f"from jsonb_to_recordset(cast(:rows as jsonb)) as v({BOOK_TYPES}) where b.id = v.id"),
+                      {"rows": as_json(p["books"][i] for i in ids)})
     print(f"sections deleted: {gone}; sections set to working values: {len(ids)}")
 
 
