@@ -79,7 +79,7 @@ def main() -> None:
 
     # 3. number differs
     rows = conn.execute("""select collection, old_number, abd_al_baqi, ar_urn, n_links from h4_crosswalk
-                           where kind in ('same','same_revised','merged') and not number_agrees
+                           where kind in ('same','same_revised','merged') and number_agrees is false
                            order by collection, old_number::numeric""").fetchall()
     lines = [f"H4 — identical/same hadith whose number differs ({len(rows)}). Muslim: old = fawazahmed0 sequence,"
              " compared via its Abd al-Baqi number.", ""]

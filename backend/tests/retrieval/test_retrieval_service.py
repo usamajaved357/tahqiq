@@ -93,7 +93,19 @@ def test_grade_categories_sunnah_com_spellings():
     assert grade_category("صحیح") == "sahih"          # Persian yeh
     assert grade_category("إسنادہ ضعيف") == "da_if"
     assert grade_category("لم تتمّ دراسته") is None    # "not yet studied"
-    assert grade_category("Qawi (Darussalam)") is None  # open decision: qawi stays ungraded
+    # qawi / jayyid = accepted, between hasan and sahih -> filtered as hasan
+    assert grade_category("Qawi (Darussalam)") == "hasan"
+    assert grade_category("lts isnad is Qawi") == "hasan"
+    assert grade_category("Its isnad is Jayyid") == "hasan"
+    assert grade_category("إسناده قوي") == "hasan"
+    assert grade_category("إِسْنَاده جيد") == "hasan"
+    assert grade_category("إسناده قوي على شرط مسلم، رجاله ثقات") == "hasan"
+    assert grade_category("صحيح، وهذا إسناد قوي") == "sahih"
+    assert grade_category("إسناده ليس بالقوي") == "da_if"       # "not strong"
+    assert grade_category("ليس بذاك القوي") == "da_if"
+    assert grade_category("Da'of (Darussalam) [ because 'Abdur- Rahman al-Musli is unknown") == "da_if"
+    assert grade_category("D’eef because it is interrupted") == "da_if"
+    assert grade_category("مقطوع") is None                       # describes the report, not its strength
     assert grade_category("1819") is None
     assert grade_category("صَحِيحٌ") == "sahih"         # harakat
     assert grade_category("صـحـيـح") == "sahih"         # tatweel

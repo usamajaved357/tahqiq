@@ -15,13 +15,22 @@ CATEGORIES = ("sahih", "hasan", "da_if", "mawdu")
 UNGRADED = "ungraded"
 
 _MAWDU = re.compile(r"mawdu|maudu|batil|fabricat|موضوع|باطل", re.I)
-# mursal (companion missing) and ma'lul (hidden defect) are weak by definition
-_DAIF = re.compile(r"da'?\s?if|dai'?f|daeef|dhaif|munkar|shadh|weak|mursal|ma'?lool|ma'?lul|ضعيف|منكر|شاذ|مرسل|معلول", re.I)
+# mursal (companion missing) and ma'lul (hidden defect) are weak by definition.
+# "ليس بالقوي" / "not strong" negate qawi and must be caught before _STRONG;
+# "Da'of" is a source typo (Darussalam, Ibn Majah) whose note gives the weakness.
+_DAIF = re.compile(r"da'?\s?if|dai'?f|da'of|d'?eef|daeef|dhaif|munkar|shadh|weak|mursal|ma'?lool|ma'?lul|not strong"
+                   r"|ضعيف|منكر|شاذ|مرسل|معلول|ليس ب(?:ال)?قوي|ليس بذاك", re.I)
 # "muttafaqun 'alayh" / "agreed upon" = reported by both al-Bukhari and Muslim
 _SAHIH = re.compile(r"sahih|saheeh|صحيح|mutawatir|muttafaq|agreed upon|متفق عليه", re.I)
 _HASAN = re.compile(r"hasan|حسن", re.I)
-# "qawi" / "jayyid" (strong / good isnad) are deliberately NOT mapped: open user
-# decision in docs/HADITH_CROSS_REFERENCING.md; until then they count as ungraded.
+# "qawi" (strong) and "jayyid" (good) are terms of ACCEPTANCE. al-Suyuti, Tadrib
+# al-Rawi (the terms used for maqbul hadith: al-jayyid, al-qawi, ...): Ibn al-Salah
+# and al-Bulqini treat jayyid as sahih; Ibn Hajar: a critic says jayyid instead of
+# sahih when the hadith rose above hasan li-dhatihi but he hesitates to call it
+# sahih -> between hasan and sahih. The filter maps them to "hasan" (accepted, at
+# least hasan) without claiming the "sahih" the grader chose not to give; the
+# grader's own words are always what is shown. Decided 2026-12-03.
+_STRONG = re.compile(r"\bqawi\b|\bqawiy\b|jayyid|\bقوي\b|\bجيد\b", re.I)
 
 # spellings the patterns above should not have to know: transliteration marks
 # (Ṣaḥīḥ, Ḍaʿīf), curly / modifier apostrophes (Da’if, Daʿif) and the
@@ -54,7 +63,7 @@ def grade_category(raw: str | None) -> str | None:
         return "da_if"
     if _SAHIH.search(raw):
         return "sahih"
-    if _HASAN.search(raw):
+    if _HASAN.search(raw) or _STRONG.search(raw):
         return "hasan"
     return None
 

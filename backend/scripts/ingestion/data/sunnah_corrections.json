@@ -1,0 +1,122 @@
+{
+ "about": "Reviewed corrections to sunnah.com data, applied when the new hadith tables are built (H6, docs/SUNNAH_MIGRATION.md). Each entry is confirmed by two independent sources; sunnah.com's original value is kept alongside the correction. Reviewed 2026-12-03.",
+ "number_labels": [
+  {
+   "collection": "ibnmajah",
+   "ar_urn": 1320420,
+   "sunnah_label": "1955",
+   "corrected": "1965",
+   "evidence": "out of sequence (1964 | 1955 | 1966); old fawazahmed0 row 1965 has the identical text"
+  },
+  {
+   "collection": "ibnmajah",
+   "ar_urn": 1320050,
+   "sunnah_label": "1928",
+   "corrected": "1929",
+   "evidence": "second hadith labelled 1928; old row 1929 has the identical text; Arna'ut edition 1929"
+  },
+  {
+   "collection": "ibnmajah",
+   "ar_urn": 1321430,
+   "sunnah_label": "2464",
+   "corrected": "2064",
+   "evidence": "out of sequence (2063 | 2464 | 2065); old row 2064; Arna'ut edition 2064"
+  },
+  {
+   "collection": "ibnmajah",
+   "ar_urn": 1321550,
+   "sunnah_label": "2476",
+   "corrected": "2076",
+   "evidence": "old row 2076 has the identical text; Arna'ut edition 2076"
+  },
+  {
+   "collection": "ibnmajah",
+   "ar_urn": 1321560,
+   "sunnah_label": "2477",
+   "corrected": "2077",
+   "evidence": "out of sequence (2476 | 2477 | 2078); old row 2077; Arna'ut edition 2077"
+  },
+  {
+   "collection": "ibnmajah",
+   "ar_urn": 1325300,
+   "sunnah_label": "2528",
+   "corrected": "2435",
+   "evidence": "out of sequence (2434 | 2528 | 2436); old row 2435; Arna'ut edition 2435"
+  },
+  {
+   "collection": "tirmidhi",
+   "ar_urn": 727260,
+   "sunnah_label": "2735",
+   "corrected": "2535",
+   "evidence": "out of sequence (2534 | 2735 | 2536); old row 2535 has the identical text"
+  },
+  {
+   "collection": "tirmidhi",
+   "ar_urn": 730870,
+   "sunnah_label": "3093",
+   "corrected": "2855b",
+   "evidence": "out of sequence (2855 | 3093 | 2856); old row 2855.2 (second chain of 2855) has the same English; sunnah.com writes extra chains as '2887b'"
+  },
+  {
+   "collection": "tirmidhi",
+   "ar_urn": 730110,
+   "sunnah_label": "2887b",
+   "corrected": "2787b",
+   "evidence": "out of sequence (2787 | 2887b | 2788); old row 2787.2 has the identical text"
+  }
+ ],
+ "glued_words": [
+  {
+   "collection": "bukhari",
+   "hadith_number": "1928",
+   "sunnah_text": "ثُمَّضَحِكَتْ",
+   "corrected": "ثُمَّ ضَحِكَتْ",
+   "evidence": "old fawazahmed0 text has the space"
+  },
+  {
+   "collection": "bukhari",
+   "hadith_number": "3851",
+   "sunnah_text": "فَمَكَثَثَلاَثَ",
+   "corrected": "فَمَكَثَ ثَلاَثَ",
+   "evidence": "old fawazahmed0 text has the space"
+  },
+  {
+   "collection": "bukhari",
+   "hadith_number": "4736",
+   "sunnah_text": "أَنْتَالَّذِي",
+   "corrected": "أَنْتَ الَّذِي",
+   "evidence": "old fawazahmed0 text has the space"
+  },
+  {
+   "collection": "bukhari",
+   "hadith_number": "7517",
+   "sunnah_text": "أَبُوكَفَسَلِّمْ",
+   "corrected": "أَبُوكَ فَسَلِّمْ",
+   "evidence": "old fawazahmed0 text has the space"
+  },
+  {
+   "collection": "muslim",
+   "hadith_number": "1805 b",
+   "sunnah_text": "إِلاَّعَيْشُ",
+   "corrected": "إِلاَّ عَيْشُ",
+   "evidence": "old fawazahmed0 text has the space"
+  }
+ ],
+ "not_corrected": [
+  {
+   "collection": "tirmidhi",
+   "hadith_number": "888",
+   "note": "Israʾil sentence is present, at another point of the text — reordered, not missing"
+  },
+  {
+   "collection": "tirmidhi",
+   "hadith_number": "1286",
+   "note": "al-Bukhari's remark is present at the end of the text — reordered, not missing"
+  },
+  {
+   "collection": "ibnmajah",
+   "hadith_number": "261",
+   "note": "the second «قال أبو الحسن أيضا… إبراهيم بن نصر» line exists only in fawazahmed0; neither sunnah.com nor the Arna'ut edition has it — not added"
+  }
+ ]
+}

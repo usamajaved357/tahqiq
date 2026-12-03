@@ -14,11 +14,13 @@ Every old six-book row gets exactly one `kind` in h4_crosswalk:
   positional       old row has no text at all; placed in the only free sunnah.com
                    hadith between its matched neighbours (same count on both sides) -> review sample
   review           everything else (weak / partial overlap)                        -> review
+                   (cases decided on review are fixed in RESOLVED below, with the evidence)
   no_text_unplaced old row has no text and no unambiguous place                    -> review
 
 Also: h4_sunnah_only = sunnah.com hadith that no old row maps to (new rows in H6).
 `number_agrees` = the old printed number (Muslim: Abd al-Baqi number) is among the
-numbers of the sunnah.com entry ("928 a, 927 h, 929 a" -> 928, 927, 929).
+numbers of the sunnah.com entry ("928 a, 927 h, 929 a" -> 928, 927, 929); NULL when
+there is nothing to compare (344 Muslim rows have no Abd al-Baqi number).
 
 Usage (from backend/):
   .venv/bin/python -m scripts.ingestion.crosswalk_classify STAGING_DSN
@@ -30,6 +32,24 @@ import sys
 from collections import defaultdict
 
 import psycopg
+
+
+# (collection, old number) -> (sunnah.com number or urn, kind, evidence)
+RESOLVED = {
+    ("abudawud", "3033"): ("3033", "same_revised", "fawazahmed0 drew the 3033/3034 boundary elsewhere; "
+                           "the Arna'ut edition's 3033 equals sunnah.com 3033 word for word"),
+    ("abudawud", "3034"): ("3034", "same_revised", "boundary as in the Arna'ut edition (see 3033)"),
+    ("tirmidhi", "1372"): (714271, "same_revised", "old row ran across two hadith; the Risala edition "
+                           "(its 1427/1428) splits them as sunnah.com 1372/1373"),
+    ("tirmidhi", "1373"): (714282, "same_revised", "boundary as in the Risala edition (see 1372)"),
+    ("bukhari", "2314"): ("2314, 2315", "merged", "one sunnah.com entry '2314, 2315'; old twin rows"),
+    ("bukhari", "2315"): ("2314, 2315", "merged", "one sunnah.com entry '2314, 2315'; old twin rows"),
+    ("muslim", "5519"): ("2106 f, 2107 a", "merged", "one sunnah.com entry; old texts had damaged characters"),
+    ("muslim", "5520"): ("2106 f, 2107 a", "merged", "one sunnah.com entry; old texts had damaged characters"),
+    ("bukhari", "3421"): ("3421", "same_revised", "same hadith, sunnah.com text revised"),
+    ("muslim", "15"): (380150, "same_revised", "old row held sunnah.com 6 and 7 (introduction); "
+                       "sunnah.com 6 is wholly inside it, 7 becomes a new row"),
+}
 
 
 def nums(s: str | None) -> set[str]:
@@ -48,21 +68,35 @@ def main() -> None:
     old = {r[0]: r for r in conn.execute(
         "select old_id, collection, hadith_number, abd_al_baqi, n_pairs, n_links from h4_old").fetchall()}
     best = {r[0]: r for r in conn.execute(
-        "select old_id, ar_urn, jaccard, cont_old, cont_new, new_number from h4_best").fetchall()}
-    claims = defaultdict(list)
-    for oid, (_, urn, j, *_rest) in best.items():
-        if urn is not None and old[oid][4] > 0:
-            claims[urn].append(oid)
+        "select old_id, ar_urn, jaccard, cont_old, cont_new, new_number, compared_on from h4_best").fetchall()}
 
-    def agrees(oid: int, new_number: str | None) -> bool:
+    def agrees(oid: int, new_number: str | None) -> bool | None:
+        """None = nothing to compare (a Muslim row without an Abd al-Baqi number)."""
         _, coll, num, abd, *_ = old[oid]
         want = re.match(r"\d+", (abd if coll == "muslim" else num) or "")
-        return bool(want) and want.group(0) in nums(new_number)
+        if not want:
+            return None
+        return want.group(0) in nums(new_number)
+
+    def text_match(oid: int) -> bool:
+        """A best match that counts as a text match. English-only rows (no Arabic) are
+        accepted only when the number agrees too: generic English such as "(Another
+        chain) with similar meaning" matches many hadith (Tirmidhi old 2855.2 landed
+        on the second "1471" instead of its own entry)."""
+        _, urn, _j, _co, _cn, newnum, on = best[oid]
+        if old[oid][4] == 0 or urn is None:
+            return False
+        return on != "en" or agrees(oid, newnum) is True
+
+    claims = defaultdict(list)
+    for oid, (_, urn, *_rest) in best.items():
+        if text_match(oid):
+            claims[urn].append(oid)
 
     out = {}  # old_id -> (ar_urn, kind, jaccard, number_agrees, note)
-    for oid, (_, urn, j, co, cn, newnum) in best.items():
-        if old[oid][4] == 0 or urn is None:
-            continue  # no text: placed below
+    for oid, (_, urn, j, co, cn, newnum, _on) in best.items():
+        if not text_match(oid):
+            continue  # no (usable) text: placed below
         ag = agrees(oid, newnum)
         group = claims[urn]
         if len(group) == 1:
@@ -131,6 +165,19 @@ def main() -> None:
                     out[oid] = (None, "no_text_unplaced", None, False,
                                 f"run of {len(run)} empty old rows, {len(gap)} free sunnah.com hadith between neighbours")
             i = j
+
+    # cases decided on review (2026-12-03, docs/SUNNAH_MIGRATION.md H5): each checked
+    # against the Shamela Arna'ut/Risala edition where one exists
+    urn_of = {}
+    for urn, coll, num in conn.execute("select ar_urn, collection, hadith_number from h3_hadith").fetchall():
+        urn_of.setdefault((coll, num), []).append(urn)
+    by_old = {(r[1], r[2]): oid for oid, r in old.items()}
+    for (coll, onum), (target, kind, note) in RESOLVED.items():
+        oid = by_old[(coll, onum)]
+        urn = target if isinstance(target, int) else urn_of[(coll, target)][0]
+        prev = out.get(oid)
+        out[oid] = (urn, kind, prev[2] if prev else None, True if kind != "merged" else (prev[3] if prev else None),
+                    "resolved on review 2026-12-03: " + note)
 
     with conn.transaction():
         conn.execute("drop table if exists h4_crosswalk")
