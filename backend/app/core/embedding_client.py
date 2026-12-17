@@ -19,6 +19,9 @@ from functools import lru_cache
 from app.core.arabic import has_arabic, normalize_ar
 
 MODEL_NAME = "BAAI/bge-m3"
+# pinned: the weights the stored embeddings were made with (2026-12-17). A
+# different revision could shift every vector, so changing it means re-embedding.
+MODEL_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
 EMBEDDING_DIM = 1024
 MAX_SEQ_LENGTH = 512  # tokens; longer hadith texts are embedded by their opening (chain + start of the report)
 
@@ -36,7 +39,11 @@ class Embedder:
     def __init__(self, model_name: str = MODEL_NAME, device: str | None = None):
         from sentence_transformers import SentenceTransformer  # heavy import, only when used
 
-        self.model = SentenceTransformer(model_name, device=device)
+        # use_safetensors=False: the repo ships pytorch_model.bin only, and without
+        # this transformers fetches a converted copy from a community pull-request
+        # revision in the background (2.3 GB, not the pinned weights)
+        self.model = SentenceTransformer(model_name, device=device, revision=MODEL_REVISION,
+                                         model_kwargs={"use_safetensors": False})
         self.model.max_seq_length = MAX_SEQ_LENGTH
 
     def embed_query(self, query: str) -> list[float]:
