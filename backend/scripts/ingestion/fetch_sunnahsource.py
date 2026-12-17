@@ -9,7 +9,9 @@ Every response is saved as-is (one JSON file per request) under OUT_DIR; nothing
 parsed beyond what is needed to know what to ask for next. Re-running skips files
 already saved, so the download resumes where it stopped. Requests that fail after
 retries are appended to OUT_DIR/failures.jsonl; "not available" answers (HTTP 400)
-are recorded in OUT_DIR/unavailable.jsonl and are not retried.
+are recorded in OUT_DIR/unavailable.jsonl and are not asked again. Quota: 2,000
+requests per key per day (HTTP 429 "Rate limit exceeded", resets about midnight UTC);
+a 429 stops the run at once, and --max-requests (default 1,950) keeps a run under it.
 
 Standard library only. Key and base URL come from the environment or backend/.env
 (SUNNAHSOURCE_API_KEY, SUNNAHSOURCE_BASE_URL). The key is never written to disk or logs.
@@ -68,6 +70,10 @@ class Unavailable(Exception):
     """HTTP 400 'not available' — a real answer, not a failure."""
 
 
+class RateLimited(Exception):
+    """HTTP 429 — the daily quota (2,000 requests per key per day) is used up."""
+
+
 class Client:
     def __init__(self, out: Path, key: str, base: str, rate: float, max_requests: int | None):
         self.out, self.key, self.base = out, key, base
@@ -76,6 +82,13 @@ class Client:
         self.requests = 0
         self.last = 0.0
         self.saved = self.skipped = self.failed = self.unavailable = 0
+        # "not available" answers are remembered so re-runs don't spend quota on them
+        self.known_unavailable = set()
+        log = out / "unavailable.jsonl"
+        if log.exists():
+            for line in log.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    self.known_unavailable.add(json.loads(line)["file"])
 
     def _log(self, name: str, record: dict) -> None:
         with open(self.out / name, "a", encoding="utf-8") as f:
@@ -103,6 +116,9 @@ class Client:
                 body = e.read()
                 if e.code in (400, 404):
                     raise Unavailable(body.decode("utf-8", "replace")[:300])
+                if e.code == 429:
+                    raise RateLimited(f"{body.decode('utf-8', 'replace')[:200]} "
+                                      f"(retry-after {e.headers.get('Retry-After')} s)")
                 err = f"HTTP {e.code}"
             except Exception as e:            # network error, timeout, bad JSON
                 err = type(e).__name__ + ": " + str(e)[:200]
@@ -116,6 +132,8 @@ class Client:
         if path.exists():
             self.skipped += 1
             return json.loads(path.read_bytes())
+        if rel in self.known_unavailable:
+            return None
         public = {k: v for k, v in params.items()}
         try:
             body = self._get(endpoint, params)
@@ -218,7 +236,8 @@ def main() -> None:
     ap.add_argument("out")
     ap.add_argument("--sections", default=",".join(ALL_SECTIONS))
     ap.add_argument("--rate", type=float, default=2.0, help="requests per second")
-    ap.add_argument("--max-requests", type=int)
+    ap.add_argument("--max-requests", type=int, default=1950,
+                    help="stop after this many requests (their quota is 2,000 per day)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -235,8 +254,13 @@ def main() -> None:
         "allah-names": lambda c: do_flat(c, "allah-names"),
         "baby-names": lambda c: do_flat(c, "baby-names"),
     }
-    for s in a.sections.split(","):
-        runners[s.strip()](c)
+    try:
+        for s in a.sections.split(","):
+            runners[s.strip()](c)
+    except RateLimited as e:
+        print(f"STOPPED — daily quota reached: {e}", flush=True)
+    except SystemExit as e:
+        print(e, flush=True)
     print(f"done: saved {c.saved}, already had {c.skipped}, not available {c.unavailable}, "
           f"failed {c.failed}, requests {c.requests}", flush=True)
 

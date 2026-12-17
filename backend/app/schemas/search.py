@@ -16,6 +16,7 @@ class Grading(BaseModel):
     grader: str
     grade: str
     category: str | None
+    language: str = "en"  # language the grading is written in
 
 
 class AyahOut(BaseModel):
@@ -47,6 +48,9 @@ class HadithVersionOut(BaseModel):
     direct_hit: bool
     score: float
     matched_by: list[str]
+    collection_slug: str
+    kind: str  # "primary" | "compilation" (quotes the books; shown inside their report)
+    book_label: str | None
 
 
 class HadithGroupOut(BaseModel):

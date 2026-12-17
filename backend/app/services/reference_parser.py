@@ -18,8 +18,8 @@ class AyahRef:
 
 @dataclass(frozen=True)
 class HadithRef:
-    collection: str
-    number: str
+    collection: str  # hadith_collections.slug
+    number: str      # Western digits, optional letter: "1", "8a"
 
 
 # well-known names of single passages
@@ -32,19 +32,29 @@ NAMED_PASSAGES = {
     "ayat an nur": AyahRef(24, 35, 35), "verse of light": AyahRef(24, 35, 35), "ايه النور": AyahRef(24, 35, 35),
 }
 
+# slug -> names a citation may use (flattened: lowercase, no punctuation,
+# Arabic normalized). The longest name wins where names overlap
+# ("hisn al muslim 5" is not "Muslim 5"). Collections of Forty are left out:
+# its three books share numbers 1-42, so "40 hadith 5" names no single hadith.
 COLLECTION_ALIASES = {
-    "Sahih al-Bukhari": ["sahih al bukhari", "sahih bukhari", "bukhari", "صحيح البخاري", "البخاري"],
-    "Sahih Muslim": ["sahih muslim", "muslim", "صحيح مسلم", "مسلم"],
-    "Sunan Abu Dawud": ["sunan abi dawud", "sunan abu dawud", "abu dawud", "abu dawood", "abi dawud", "abudawud", "سنن ابي داود", "ابو داود", "ابي داود"],
-    "Jami At-Tirmidhi": ["jami at tirmidhi", "jami al tirmidhi", "tirmidhi", "tirmizi", "جامع الترمذي", "سنن الترمذي", "الترمذي"],
-    "Sunan an-Nasa'i": ["sunan an nasai", "sunan al nasai", "nasai", "nisai", "سنن النسائي", "النسائي"],
-    "Sunan Ibn Majah": ["sunan ibn majah", "ibn majah", "ibn maja", "سنن ابن ماجه", "ابن ماجه"],
-    "Musnad Ahmad": ["musnad ahmad", "musnad", "ahmad", "مسند احمد", "المسند", "احمد"],
-    "Sunan al-Kubra": ["sunan al kubra", "al kubra", "kubra", "السنن الكبري", "الكبري"],
+    "bukhari": ["sahih al bukhari", "sahih bukhari", "bukhari", "صحيح البخاري", "البخاري"],
+    "muslim": ["sahih muslim", "muslim", "صحيح مسلم", "مسلم"],
+    "abudawud": ["sunan abi dawud", "sunan abu dawud", "abu dawud", "abu dawood", "abi dawud", "abudawud", "سنن ابي داود", "ابو داود", "ابي داود"],
+    "tirmidhi": ["jami at tirmidhi", "jami al tirmidhi", "tirmidhi", "tirmizi", "جامع الترمذي", "سنن الترمذي", "الترمذي"],
+    "nasai": ["sunan an nasai", "sunan al nasai", "nasai", "nisai", "سنن النسائي", "النسائي"],
+    "ibnmajah": ["sunan ibn majah", "ibn majah", "ibn maja", "سنن ابن ماجه", "ابن ماجه"],
+    "ahmad": ["musnad ahmad", "musnad", "ahmad", "مسند احمد", "المسند", "احمد"],
+    "nasai_kubra": ["sunan al kubra", "al sunan al kubra", "as sunan al kubra", "al kubra", "kubra", "السنن الكبري", "الكبري"],
+    "adab": ["al adab al mufrad", "adab al mufrad", "adab mufrad", "al adab", "الادب المفرد"],
+    "shamail": ["shamail muhammadiyah", "ash shamail", "al shamail", "shamail", "shamail tirmidhi", "الشمائل المحمديه", "الشمائل"],
+    "riyadussalihin": ["riyad as salihin", "riyad us saliheen", "riyadh us saliheen", "riyad al salihin", "riyadh as salihin", "riyadussalihin", "riyad", "رياض الصالحين"],
+    "mishkat": ["mishkat al masabih", "mishkat ul masabih", "mishkat", "مشكاه المصابيح", "المشكاه"],
+    "bulugh": ["bulugh al maram", "bulugh ul maram", "bulugh", "بلوغ المرام"],
+    "hisn": ["hisn al muslim", "hisnul muslim", "hisn ul muslim", "fortress of the muslim", "حصن المسلم"],
+    "virtues": ["special virtues of the quran", "فضائل الايات والسور"],
 }
-EASTERN_DIGIT_COLLECTIONS = {"Musnad Ahmad", "Sunan al-Kubra"}
-_TO_EASTERN = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 _TO_WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_ALIASES = sorted(((a, slug) for slug, names in COLLECTION_ALIASES.items() for a in names), key=lambda x: -len(x[0]))
 
 
 def _flat(s: str) -> str:
@@ -96,11 +106,12 @@ class ReferenceParser:
             ayahs.append(AyahRef(self.surah_by_key[surah_key(m.group(1))]))
         elif surah_key(query) in self.surah_by_key and len(q.split()) <= 3:
             ayahs.append(AyahRef(self.surah_by_key[surah_key(query)]))
-        for coll, aliases in COLLECTION_ALIASES.items():
-            for alias in sorted(aliases, key=len, reverse=True):
-                m = re.search(rf"(?:^|\s){re.escape(alias)}\s*(?:no\.?|number|#|رقم)?\s*(\d{{1,5}})\b", q)
-                if m:
-                    num = m.group(1).translate(_TO_EASTERN) if coll in EASTERN_DIGIT_COLLECTIONS else m.group(1)
-                    hadith.append(HadithRef(coll, num))
-                    break
+        taken: list[tuple[int, int]] = []  # spans already read as a citation
+        for alias, slug in _ALIASES:
+            for m in re.finditer(rf"(?:^|\s)({re.escape(alias)})\s*(?:no\.?|number|hadith|#|رقم|حديث)?\s*(\d{{1,5}})(?:\s?([a-z])\b|\b)", q):
+                start, end = m.span(1)
+                if any(start < e and s < m.end() for s, e in taken):
+                    continue
+                taken.append((start, m.end()))
+                hadith.append(HadithRef(slug, m.group(2) + (m.group(3) or "")))
         return list(dict.fromkeys(ayahs)), list(dict.fromkeys(hadith))

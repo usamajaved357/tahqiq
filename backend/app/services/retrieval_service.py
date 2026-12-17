@@ -14,15 +14,16 @@ from typing import Protocol
 
 from app.core.arabic import clean_display_artifacts, normalize_ar
 from app.core.hadith_text import clean_translation
-from app.services.grades import grade_category, passes_grade_filter
+from app.services.grades import grade_category, passes_category_filter
 from app.services.reference_parser import ReferenceParser
 
 RRF_K = 60  # reciprocal-rank-fusion constant (standard value)
 
-# canonical display order for a report's versions
+# canonical display order for a report's versions (hadith_collections.slug);
+# compilations (which quote the books above) always come after the books
 COLLECTION_ORDER = [
-    "Sahih al-Bukhari", "Sahih Muslim", "Sunan Abu Dawud", "Jami At-Tirmidhi", "Sunan an-Nasa'i",
-    "Sunan Ibn Majah", "Musnad Ahmad", "Sunan al-Kubra",
+    "bukhari", "muslim", "abudawud", "tirmidhi", "nasai", "ibnmajah", "ahmad", "nasai_kubra",
+    "adab", "shamail", "riyadussalihin", "mishkat", "bulugh", "forty", "hisn", "virtues",
 ]
 
 
@@ -56,11 +57,14 @@ class HadithVersion:
     text_ar: str
     translation: str | None
     translation_language: str | None
-    gradings: list[dict]  # [{grader, grade, category}]
+    gradings: list[dict]  # [{grader, grade, category, language}]
     verification_status: str
     direct_hit: bool
     score: float
     matched_by: list[str]
+    collection_slug: str = ""
+    kind: str = "primary"
+    book_label: str | None = None
 
 
 @dataclass
@@ -169,7 +173,11 @@ class RetrievalService:
     def _hadith(self, query, qv, languages, user_language, grade_filter, top_k, refs=()) -> list[HadithGroup]:
         # a hadith asked for by citation comes first and is shown whatever the
         # grade filter — the user named it
-        ref_ids = [i for r in refs if (i := self.hadith_repo.find_by_number(r.collection, r.number))]
+        ref_via: dict[int, str] = {}
+        for r in refs:
+            for i, scheme in self.hadith_repo.find_by_number(r.collection, r.number):
+                ref_via.setdefault(i, _reference_label(scheme))
+        ref_ids = list(ref_via)
         # over-fetch: the grade filter is applied after fusion
         semantic = self._semantic(qv, "hadith", top_k * 4)
         keyword = self.hadith_repo.keyword_search(query, top_k * 2)
@@ -177,7 +185,7 @@ class RetrievalService:
         top = max(score.values(), default=1.0)
         for i in ref_ids:
             score[i] = top + 1.0
-            via[i] = ["reference"] + [v for v in via.get(i, []) if v != "reference"]
+            via[i] = [ref_via[i]] + [v for v in via.get(i, []) if v != ref_via[i]]
         order = list(dict.fromkeys(ref_ids)) + [i for i in order if i not in set(ref_ids)]
         recs = self.hadith_repo.get_many(order, languages)
 
@@ -186,12 +194,12 @@ class RetrievalService:
             if len(hits) >= top_k + len(ref_ids):
                 break
             r = recs.get(i)
-            if i not in hits and r and passes_grade_filter([g for _, g in r.gradings], grade_filter):
+            if i not in hits and r and _passes(r, grade_filter):
                 hits.append(i)
         hit_set = set(hits)
 
         # related versions not already fetched
-        related_ids = {j for i in hits for j in recs[i].related_ids} - set(recs)
+        related_ids = {j for i in hits for j in _links(recs[i])} - set(recs)
         recs.update(self.hadith_repo.get_many(sorted(related_ids), languages))
 
         # group direct hits that are cross-referenced to each other, or that are
@@ -204,7 +212,7 @@ class RetrievalService:
         groups: list[list[int]] = []
         first_with_text: dict[tuple, int] = {}
         for i in hits:
-            linked = [group_of[j] for j in recs[i].related_ids if j in hit_set and j in group_of]
+            linked = [group_of[j] for j in _links(recs[i]) if j in hit_set and j in group_of]
             key = _same_text_key(recs[i])
             if key in first_with_text:
                 linked.append(group_of[first_with_text[key]])
@@ -229,17 +237,18 @@ class RetrievalService:
                 continue
             extra = []
             for i in members:
-                for j in recs[i].related_ids:
+                for j in _links(recs[i]):
                     r = recs.get(j)
                     if j in placed or r is None:
                         continue
-                    if not passes_grade_filter([g for _, g in r.gradings], grade_filter):
+                    if not _passes(r, grade_filter):
                         continue
                     placed.add(j)
                     extra.append(j)
             versions = [self._version(recs[i], user_language, True, score.get(i, 0.0), via.get(i, [])) for i in members]
             versions += [self._version(recs[j], user_language, False, 0.0, []) for j in extra]
-            versions.sort(key=lambda v: (not v.direct_hit, _coll_rank(v.collection), -v.score))
+            # a compilation entry sits inside the report it quotes, after the books
+            versions.sort(key=lambda v: (v.kind == "compilation", not v.direct_hit, _coll_rank(v.collection_slug), -v.score))
             out.append(HadithGroup(versions=versions, score=round(max(score[i] for i in members), 5)))
         out.sort(key=lambda g: -g.score)
         return out
@@ -252,8 +261,9 @@ class RetrievalService:
             book_name=r.book_name_en or r.book_name_ar, hadith_number=r.hadith_number,
             text_ar=clean_display_artifacts(r.text_ar),
             translation=clean_translation(lang, tr) if tr else None, translation_language=lang,
-            gradings=[{"grader": g, "grade": grade, "category": grade_category(grade)} for g, grade in r.gradings],
+            gradings=display_gradings(r.gradings, user_language),
             verification_status=r.verification_status, direct_hit=direct, score=round(score, 5), matched_by=via,
+            collection_slug=r.collection_slug, kind=r.kind, book_label=r.book_label,
         )
 
 
@@ -265,5 +275,45 @@ def _same_text_key(r) -> tuple | None:
     return (r.collection, norm) if len(norm.split()) >= MIN_SAME_TEXT_WORDS else None
 
 
-def _coll_rank(name: str) -> int:
-    return COLLECTION_ORDER.index(name) if name in COLLECTION_ORDER else len(COLLECTION_ORDER)
+def _coll_rank(slug: str) -> int:
+    return COLLECTION_ORDER.index(slug) if slug in COLLECTION_ORDER else len(COLLECTION_ORDER)
+
+
+def _links(r) -> list[int]:
+    """Versions of the same report: cross-references, plus a compilation
+    entry's source hadith / the compilation entries quoting a hadith."""
+    return list(dict.fromkeys([*r.related_ids, *r.sources, *r.cited_in]))
+
+
+def _category(g) -> str | None:
+    return g.category if g.category is not None else grade_category(g.grade)
+
+
+def _passes(r, grade_filter) -> bool:
+    """Any grading in any language counts (two scholars may disagree)."""
+    return passes_category_filter([_category(g) for g in r.gradings], grade_filter)
+
+
+def _reference_label(scheme: str) -> str:
+    return "reference" if scheme in ("sunnah", "sunnah_original", "risala", "thulathiyyat") else f"reference ({scheme})"
+
+
+def display_gradings(gradings, user_language: str) -> list[dict]:
+    """The gradings as written in the reader's language (else English, else
+    what there is), plus any grader who appears only in the other language
+    (Mishkat: al-Albani in English, Zubair ʿAli Zaʾi in Arabic) — nothing is
+    dropped, nothing is machine-translated. Grader names in Arabic for an
+    Arabic reader when the graders table has one."""
+    if not gradings:
+        return []
+    langs = {g.language for g in gradings}
+    first = user_language if user_language in langs else ("en" if "en" in langs else sorted(langs)[0])
+    chosen = [g for g in gradings if g.language == first]
+    seen = {g.grader_id or g.grader for g in chosen}
+    for g in gradings:
+        key = g.grader_id or g.grader
+        if g.language != first and key not in seen:
+            chosen.append(g)
+            seen.add(key)
+    return [{"grader": g.grader_ar if user_language == "ar" and g.grader_ar else g.grader,
+             "grade": g.grade, "category": _category(g), "language": g.language} for g in chosen]

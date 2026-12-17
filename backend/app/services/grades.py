@@ -72,9 +72,14 @@ def passes_grade_filter(raw_grades: list[str], grade_filter: list[str] | None) -
     """No filter = everything, graded or not (the app never narrows on its
     own). With a filter, a hadith passes if ANY of its gradings falls in the
     selected set; "ungraded" in the filter admits hadith with no verdict."""
+    return passes_category_filter([grade_category(g) for g in raw_grades], grade_filter)
+
+
+def passes_category_filter(categories: list[str | None], grade_filter: list[str] | None) -> bool:
+    """passes_grade_filter for gradings already categorized (hadith_gradings.category)."""
     if not grade_filter:
         return True
-    cats = {c for c in (grade_category(g) for g in raw_grades) if c}
+    cats = {c for c in categories if c}
     if not cats:
         return UNGRADED in grade_filter
     return bool(cats & set(grade_filter))

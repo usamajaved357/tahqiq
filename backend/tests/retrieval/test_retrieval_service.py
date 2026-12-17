@@ -1,9 +1,9 @@
 """RetrievalService logic with fake repositories — no database, no model."""
 from app.repositories.ayah_repository import AyahRecord
 from app.repositories.embedding_repository import VectorHit
-from app.repositories.hadith_repository import HadithRecord
+from app.repositories.hadith_repository import GradingRecord, HadithRecord, pick_citation
 from app.services.grades import grade_category, passes_grade_filter
-from app.services.retrieval_service import RetrievalService, fuse
+from app.services.retrieval_service import RetrievalService, display_gradings, fuse
 
 
 class FakeEmbedder:
@@ -48,12 +48,24 @@ class FakeHadith:
         return self.kw[:limit]
 
     def find_by_number(self, collection, number):
-        return next((i for i, r in self.recs.items() if r.collection == collection and r.hadith_number == number), None)
+        return [(i, "sunnah") for i, r in self.recs.items() if r.collection_slug == collection and r.hadith_number == number]
 
 
-def H(i, coll, num, related=(), grades=(), en=None):
+SLUG = {"Sahih al-Bukhari": "bukhari", "Sahih Muslim": "muslim", "Sunan Abu Dawud": "abudawud",
+        "Jami At-Tirmidhi": "tirmidhi", "Sunan Ibn Majah": "ibnmajah", "Musnad Ahmad": "ahmad",
+        "Riyad as-Salihin": "riyadussalihin", "Mishkat al-Masabih": "mishkat"}
+
+
+def H(i, coll, num, related=(), grades=(), en=None, sources=(), cited_in=()):
+    slug = SLUG[coll]
     return HadithRecord(i, coll, None, 1, "Book", None, str(num), f"نص {i}", list(related), "unverified",
-                        {"en": en} if en else {}, list(grades))
+                        {"en": en} if en else {}, [G(*g) for g in grades], collection_slug=slug,
+                        kind="compilation" if slug in ("riyadussalihin", "mishkat") else "primary",
+                        sources=list(sources), cited_in=list(cited_in))
+
+
+def G(grader, grade, language="en", grader_id=None, grader_ar=None):
+    return GradingRecord(grader, grade, language, None, grader_ar, grader_id)
 
 
 def service(hadith_recs, sem=(), kw=(), ayahs=None, ayah_sem=(), ayah_kw=()):
@@ -134,7 +146,7 @@ def test_hit_expands_to_its_cross_referenced_versions():
     versions = res.hadith[0].versions
     assert [v.hadith_id for v in versions] == [1, 2, 3]  # direct hit first, then book order
     assert versions[0].direct_hit and not versions[1].direct_hit
-    assert versions[0].gradings == [{"grader": "Al-Albani", "grade": "Sahih", "category": "sahih"}]
+    assert versions[0].gradings == [{"grader": "Al-Albani", "grade": "Sahih", "category": "sahih", "language": "en"}]
 
 
 def test_linked_hits_share_one_group_but_a_shared_related_version_does_not_merge():
@@ -183,8 +195,14 @@ def test_reference_parser():
     assert p.parse("Surah al-Ikhlas equals a third") == ([AyahRef(112)], [])
     assert p.parse("سورة الإخلاص") == ([AyahRef(112)], [])
     assert p.parse("surah yasin") == ([AyahRef(36)], [])
-    assert p.parse("Bukhari 1") == ([], [HadithRef("Sahih al-Bukhari", "1")])
-    assert p.parse("Musnad Ahmad 4863") == ([], [HadithRef("Musnad Ahmad", "٤٨٦٣")])
+    assert p.parse("Bukhari 1") == ([], [HadithRef("bukhari", "1")])
+    assert p.parse("Musnad Ahmad 4863") == ([], [HadithRef("ahmad", "4863")])
+    assert p.parse("مسند أحمد ٤٨٦٣") == ([], [HadithRef("ahmad", "4863")])
+    assert p.parse("Sahih Muslim 8 a") == ([], [HadithRef("muslim", "8a")])
+    assert p.parse("Muslim 8a") == ([], [HadithRef("muslim", "8a")])
+    assert p.parse("Hisn al-Muslim 5") == ([], [HadithRef("hisn", "5")])  # not "Muslim 5"
+    assert p.parse("Riyad as-Salihin 1234") == ([], [HadithRef("riyadussalihin", "1234")])
+    assert p.parse("bukhari 1 and muslim 2699") == ([], [HadithRef("bukhari", "1"), HadithRef("muslim", "2699")])
     assert p.parse("Muslim and Christian relations") == ([], [])
     assert p.parse("fasting is prescribed for you") == ([], [])
 
@@ -226,3 +244,56 @@ def test_semantic_hits_below_min_similarity_are_dropped_but_keyword_hits_stay():
                            FakeHadith({}), min_similarity=0.885)
     got = {a.ayah for a in svc.retrieve("q").quran}
     assert got == {1, 2, 5}
+
+
+def test_compilation_entry_sits_inside_the_report_it_quotes():
+    recs = {
+        1: H(1, "Sahih al-Bukhari", 1, cited_in=[7]),
+        7: H(7, "Riyad as-Salihin", 1, sources=[1]),
+        8: H(8, "Mishkat al-Masabih", 1, sources=[1]),
+    }
+    recs[1].cited_in.append(8)
+    res = service(recs, sem=[7, 1]).retrieve("q")  # the compilation entry ranks first
+    assert len(res.hadith) == 1  # one report, never a duplicate result
+    v = res.hadith[0].versions
+    assert [x.hadith_id for x in v] == [1, 7, 8]  # the book first, then the compilations
+    assert v[1].direct_hit and v[1].kind == "compilation" and not v[2].direct_hit
+
+
+def test_compilation_entry_without_a_source_is_shown_on_its_own():
+    recs = {7: H(7, "Riyad as-Salihin", 1)}
+    res = service(recs, sem=[7]).retrieve("q")
+    assert [[x.hadith_id for x in g.versions] for g in res.hadith] == [[7]]
+
+
+def test_gradings_in_the_reader_language_plus_graders_only_in_the_other():
+    gs = [G("Al-Albani", "Sahih", "en", 1, "الألباني"), G("Al-Albani", "صحيح", "ar", 1, "الألباني"),
+          G("Zubair Ali Zai", "حسن", "ar", 5, "زبير علي زئي")]
+    assert [(g["grader"], g["grade"]) for g in display_gradings(gs, "en")] == [("Al-Albani", "Sahih"), ("Zubair Ali Zai", "حسن")]
+    assert [(g["grader"], g["grade"]) for g in display_gradings(gs, "ar")] == [("الألباني", "صحيح"), ("زبير علي زئي", "حسن")]
+    assert [g["language"] for g in display_gradings(gs, "ur")] == ["en", "ar"]  # no Urdu: English first
+    assert display_gradings([], "en") == []
+
+
+def test_grade_filter_reads_gradings_in_any_language():
+    recs = {1: H(1, "Mishkat al-Masabih", 1, grades=[("Al-Albani", "Daif", "en"), ("Zubair Ali Zai", "حسن", "ar")])}
+    assert service(recs, sem=[1]).retrieve("q", grade_filter=["hasan"]).hadith
+
+
+def test_citation_lookup_rules():
+    # Muslim "8": no plain label, so every lettered label under it, in order
+    rows = [(20285, "sunnah", "8 a"), (20286, "sunnah", "8 b")]
+    assert pick_citation(rows, "muslim", ["8"]) == [(20285, "sunnah"), (20286, "sunnah")]
+    # the old fawazahmed0 number never beats a sunnah.com label
+    rows = [(1, "fawazahmed0", "394"), (2, "sunnah", "394 a")]
+    assert pick_citation(rows, "muslim", ["394"]) == [(2, "sunnah")]
+    # ...but is used when sunnah.com has no such number
+    assert pick_citation([(1, "fawazahmed0", "5000")], "muslim", ["5000"]) == [(1, "fawazahmed0")]
+    # a typed letter only finds that letter
+    assert pick_citation([(2, "sunnah", "8 b")], "muslim", ["8 a", "8a"]) == []
+    # Bukhari 1162: sunnah.com's 1162, then Fath al-Bari's 1162 (= sunnah.com 1166)
+    rows = [(10, "sunnah", "1162"), (14, "fath_al_bari", "1162")]
+    assert pick_citation(rows, "bukhari", ["1162"]) == [(10, "sunnah"), (14, "fath_al_bari")]
+    # Musnad Ahmad: the Risala number first
+    rows = [(5, "sunnah", "4863"), (6, "risala", "4863")]
+    assert pick_citation(rows, "ahmad", ["4863"]) == [(6, "risala")]
