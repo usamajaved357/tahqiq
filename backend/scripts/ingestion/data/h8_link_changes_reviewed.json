@@ -1,0 +1,216 @@
+{
+ "about": "H8 link audit (docs/SUNNAH_MIGRATION.md): every change below was read by hand against the hadith texts on 2026-12-17. Hadith are named by sunnah.com slug + printed number + occurrence (Musnad Ahmad by its Risala number) and checked against the opening words before anything is written. Applied by scripts/ingestion/apply_links_h8.py.",
+ "remove": [
+  {
+   "a": {
+    "collection": "abudawud",
+    "number": "1236",
+    "occurrence": 1,
+    "starts": "حدثنا سعيد بن منصور"
+   },
+   "b": {
+    "collection": "ahmad",
+    "number": "١٤١٣٩",
+    "occurrence": 1,
+    "starts": "حدثنا عبد الرزاق"
+   },
+   "evidence": "Arna'ut's footnote on Abu Dawud 1235 (Jabir: 20 days at Tabuk shortening prayer) cites Musnad 14139 - the identical chain and text. It was attached to the next row too: Abu Dawud 1236 is Abu 'Ayyash al-Zuraqi's prayer of fear at 'Usfan, a different report. Abu Dawud 1235 <-> Musnad 14139 stays."
+  },
+  {
+   "a": {
+    "collection": "abudawud",
+    "number": "3770",
+    "occurrence": 1,
+    "starts": "حدثنا موسى بن إسماعيل"
+   },
+   "b": {
+    "collection": "ahmad",
+    "number": "١٨٧٥٤",
+    "occurrence": 1,
+    "starts": "حدثنا أبو نعيم"
+   },
+   "evidence": "The footnote of Abu Dawud 3769 (Abu Juhayfa: 'I do not eat reclining') cites Musnad 18754, the same words from 'Ali b. al-Aqmar. Abu Dawud 3770 is 'Abd Allah b. 'Amr ('he was never seen eating reclining') - a different companion and report. Abu Dawud 3769 <-> Musnad 18754 stays."
+  }
+ ],
+ "add": [
+  {
+   "a": {
+    "collection": "abudawud",
+    "number": "4132",
+    "occurrence": 1,
+    "starts": "حدثنا مسدد بن مسرهد"
+   },
+   "b": {
+    "collection": "tirmidhi",
+    "number": "1770",
+    "occurrence": 4,
+    "starts": "حدثنا محمد بن بشار"
+   },
+   "evidence": "Footnote: 'وأخرجه الترمذي (1870) و (1871) ... من طريق سعيد بن أبي عروبة، بهذا الإسناد'. Tirmidhi 1770 (Sa'id - Qatada - Abu al-Malih - his father: forbade the skins of predators) is exactly that chain; the row was empty in fawazahmed0, so only the mursal 1771 got linked. 1771 stays."
+  },
+  {
+   "a": {
+    "collection": "ibnmajah",
+    "number": "2543",
+    "occurrence": 1,
+    "starts": "حدثنا علي بن محمد"
+   },
+   "b": {
+    "collection": "tirmidhi",
+    "number": "1711",
+    "occurrence": 1,
+    "starts": "حدثنا محمد بن الوزير"
+   },
+   "evidence": "Footnote cites Tirmidhi twice (Risala 1411 and 1807 = sunnah.com 1361 and 1711): Ibn 'Umar presented at 14 and accepted at 15, 'Ubayd Allah - Nafi'. Tirmidhi gives it in both places with the same chain; 1711 was empty in fawazahmed0. 1361 stays."
+  },
+  {
+   "a": {
+    "collection": "nasai",
+    "number": "2706",
+    "occurrence": 1,
+    "starts": "أخبرنا إسحاق بن إبراهيم"
+   },
+   "b": {
+    "collection": "bukhari",
+    "number": "5846",
+    "occurrence": 1,
+    "starts": "حدثنا مسدد"
+   },
+   "evidence": "The footnote of al-Nasa'i 2706 cites Bukhari 5846: same words 'نهى النبي أن يتزعفر الرجل', 'Abd al-'Aziz b. Suhayb - Anas. The citation had only reached al-Nasa'i 2707 (same report, also kept)."
+  },
+  {
+   "a": {
+    "collection": "nasai",
+    "number": "2706",
+    "occurrence": 1,
+    "starts": "أخبرنا إسحاق بن إبراهيم"
+   },
+   "b": {
+    "collection": "abudawud",
+    "number": "4179",
+    "occurrence": 1,
+    "starts": "حدثنا مسدد"
+   },
+   "evidence": "Same footnote, Abu Dawud 4179: Isma'il b. Ibrahim - 'Abd al-'Aziz - Anas, 'وقال عن إسماعيل أن يتزعفر الرجل' - the very wording of al-Nasa'i 2706."
+  }
+ ],
+ "number_aliases": {
+  "about": "Sahih al-Bukhari 1162-1171: sunnah.com (like fawazahmed0) orders these chapters differently from Fath al-Bari, the numbering Arna'ut's footnotes and most printed references use (docs/HADITH_CROSS_REFERENCING.md Item 6; checked again here: the Istikhara hadith is sunnah.com 1166 = Fath 1162). Everywhere else in Bukhari the two agree (7,561 footnote citations checked). Stored as scheme 'fath_al_bari' so a Fath citation finds the right hadith.",
+  "collection": "bukhari",
+  "scheme": "fath_al_bari",
+  "sunnah_to_alias": {
+   "1166": "1162",
+   "1167": "1163",
+   "1168": "1164",
+   "1169": "1165",
+   "1170": "1166",
+   "1171": "1167",
+   "1162": "1168",
+   "1163": "1169",
+   "1164": "1170",
+   "1165": "1171"
+  }
+ },
+ "kept_after_reading": [
+  {
+   "a": {
+    "collection": "nasai",
+    "number": "2707",
+    "occurrence": 1,
+    "starts": "أخبرني كثير بن عبيد"
+   },
+   "b": {
+    "collection": "bukhari",
+    "number": "5846",
+    "occurrence": 1,
+    "starts": "حدثنا مسدد"
+   },
+   "evidence": "al-Nasa'i 2707 (Shu'ba - Isma'il - 'Abd al-'Aziz b. Suhayb - Anas, 'نهى عن التزعفر') is the same report as Bukhari 5846; kept alongside the new 2706 link."
+  },
+  {
+   "a": {
+    "collection": "nasai",
+    "number": "2707",
+    "occurrence": 1,
+    "starts": "أخبرني كثير بن عبيد"
+   },
+   "b": {
+    "collection": "abudawud",
+    "number": "4179",
+    "occurrence": 1,
+    "starts": "حدثنا مسدد"
+   },
+   "evidence": "Same: Abu Dawud 4179 is Isma'il b. Ibrahim's own chain of this report. Kept."
+  },
+  {
+   "a": {
+    "collection": "abudawud",
+    "number": "3345",
+    "occurrence": 1,
+    "starts": "حدثنا عبد الله بن مسلمة"
+   },
+   "b": {
+    "collection": "tirmidhi",
+    "number": "1308",
+    "occurrence": 1,
+    "starts": "حدثنا محمد بن بشار"
+   },
+   "evidence": "Cited as Risala Tirmidhi 1356; the text map points to 1309 (Ibn 'Umar), but 1308 is the same Abu Hurayra report through Abu al-Zinad - al-A'raj. Correct as linked."
+  },
+  {
+   "a": {
+    "collection": "ibnmajah",
+    "number": "2403",
+    "occurrence": 1,
+    "starts": "حدثنا هشام بن عمار"
+   },
+   "b": {
+    "collection": "tirmidhi",
+    "number": "1308",
+    "occurrence": 1,
+    "starts": "حدثنا محمد بن بشار"
+   },
+   "evidence": "Same footnote citation and same reading as Abu Dawud 3345."
+  },
+  {
+   "a": {
+    "collection": "ibnmajah",
+    "number": "2543",
+    "occurrence": 1,
+    "starts": "حدثنا علي بن محمد"
+   },
+   "b": {
+    "collection": "tirmidhi",
+    "number": "1361",
+    "occurrence": 1,
+    "starts": "حدثنا محمد بن وزير"
+   },
+   "evidence": "Risala 1411 = sunnah.com 1361, the first of Tirmidhi's two places for the report (1711 added)."
+  },
+  {
+   "a": {
+    "collection": "ibnmajah",
+    "number": "973",
+    "occurrence": 1,
+    "starts": "حدثنا محمد بن عبد الملك"
+   },
+   "b": {
+    "collection": "abudawud",
+    "number": "611",
+    "occurrence": 1,
+    "starts": "حدثنا عمرو بن عون"
+   },
+   "evidence": "Already linked to Abu Dawud 611 as well as 610; both are Ibn 'Abbas's night at Maymuna's. Nothing to change."
+  },
+  {
+   "a": {
+    "collection": "bukhari",
+    "number": "1162",
+    "occurrence": 1,
+    "starts": ""
+   },
+   "b": null,
+   "evidence": "All footnote links into Bukhari 1162-1171 that disagree by number are explained by the Fath al-Bari order (number_aliases below); each lands on the hadith the Fath number means (read 2026-09-29, Item 6; re-checked: Istikhara = sunnah.com 1166, tahiyyat al-masjid = 1167, Ibn 'Umar in the Ka'ba = 1171)."
+  }
+ ]
+}
