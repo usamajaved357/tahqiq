@@ -78,8 +78,12 @@ GRADER_ALIAS = {
 }
 
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-LINK_AUTO = 0.8      # share of a compilation entry's word pairs found in the source hadith
-LINK_REVIEW = 0.6
+LINK_AUTO = 0.65     # share of a compilation entry's word pairs found in the source hadith
+LINK_REVIEW = 0.5    # (after stock phrases are removed; samples read 2026-12-17: 0.6-0.8 = same report,
+                     #  other wording or riwaya; below 0.65 is listed for review instead)
+LINK_SPREAD = 0.15   # a further source collection is linked only if close to the best match
+MATCH_PARTIAL = 0.8  # sunnah.com Ahmad/Thulathiyyat -> Musnad row by text alone (siblings are close: stricter)
+MATCH_SAME_NUMBER = 0.6  # ... when sunnah.com's Musnad number is the Risala number too
 LINK_MIN_PAIRS = 6   # shorter entries (a line of du'a) are never linked automatically
 RARE_DF = 80
 # sunnah.com's book list gives al-Shamaʾil's book "8b" (hadith 368-369) the id "-8";
@@ -110,6 +114,34 @@ def label_parts(label: str) -> list[str]:
 
 
 # --------------------------------------------------------------------------- text index
+# Stock phrases that differ between a compilation's quotation and the source hadith
+# without changing the report: salutations (also ﷺ, which normalize_ar expands) and
+# the compiler's attribution at the end («رواه أبو داود», «متفق عليه», «أخرجه البخاري»).
+SALUTATIONS = [("صلي", "الله", "عليه", "وسلم"), ("رضي", "الله", "عنه"), ("رضي", "الله", "عنها"),
+               ("رضي", "الله", "عنهما"), ("رضي", "الله", "عنهم"), ("عليه", "السلام")]
+ATTRIBUTION = {"رواه", "اخرجه", "متفق"}
+
+
+def match_tokens(text_ar: str | None, quoted: bool = False) -> list[str]:
+    t = toks_ar(text_ar)
+    out, i = [], 0
+    while i < len(t):
+        for s in SALUTATIONS:
+            if tuple(t[i:i + len(s)]) == s:
+                i += len(s)
+                break
+        else:
+            out.append(t[i])
+            i += 1
+    if quoted and out:
+        if out[0] == "وعن":
+            out[0] = "عن"
+        cut = [j for j, w in enumerate(out) if w in ATTRIBUTION and j >= 0.6 * len(out)]
+        if cut:
+            out = out[:cut[0]]
+    return out
+
+
 class PairIndex:
     """Rare word pairs -> hadith ids, for finding the hadith a text quotes."""
 
@@ -119,26 +151,27 @@ class PairIndex:
         self.coll: dict[int, int] = {}
 
     def add(self, hid: int, coll_id: int, text_ar: str | None) -> None:
-        p = pairs(toks_ar(text_ar))
+        p = pairs(match_tokens(text_ar))
         self.pairs[hid], self.coll[hid] = p, coll_id
         for x in p:
             self.post[x].append(hid)
 
-    def find(self, text_ar: str | None, only_coll: int | None = None) -> tuple[int, list[tuple[float, int]]]:
-        q = pairs(toks_ar(text_ar))
+    def find(self, text_ar: str | None, only_coll: int | None = None,
+             quoted: bool = False) -> tuple[int, list[tuple[float, int]]]:
+        q = pairs(match_tokens(text_ar, quoted))
         hits = Counter()
-        for x in q:
+        for x in sorted(q):  # fixed order: ties resolve the same way on every run
             ids = self.post.get(x)
             if ids and len(ids) <= RARE_DF:
                 for h in ids:
                     if only_coll is None or self.coll[h] == only_coll:
                         hits[h] += 1
         scored = sorted(((len(q & self.pairs[h]) / len(q), h) for h, _ in hits.most_common(TOP_CANDIDATES)),
-                        reverse=True) if q else []
+                        key=lambda t: (-t[0], t[1])) if q else []
         return len(q), scored
 
     def containment(self, text_ar: str | None, hid: int) -> float:
-        q = pairs(toks_ar(text_ar))
+        q = pairs(match_tokens(text_ar))
         return len(q & self.pairs[hid]) / len(q) if q else 0.0
 
 
@@ -148,7 +181,8 @@ def main() -> None:
     review_dir.mkdir(parents=True, exist_ok=True)
     corr = json.loads(CORRECTIONS.read_text())
 
-    tgt = psycopg.connect(target_dsn)
+    # autocommit: the build below is ONE explicit transaction (with tgt.transaction()), not a savepoint
+    tgt = psycopg.connect(target_dsn, autocommit=True)
     host = tgt.info.host or ""
     if host not in ("localhost", "127.0.0.1", "::1") and not host.startswith("/"):
         sys.exit(f"refusing: target host {host!r} is not local")
@@ -415,11 +449,11 @@ def main() -> None:
             if h["coll"] == "ahmad":
                 for mid in risala.get(h["num"], []):
                     c = idx.containment(h["ar"], mid)
-                    if c >= LINK_AUTO and (best is None or c > best[0]):
+                    if c >= MATCH_SAME_NUMBER and (best is None or c > best[0]):
                         best = (c, mid, "same number")
             if best is None:
                 n, scored = idx.find(h["ar"], only_coll=coll_id["ahmad"])
-                if scored and scored[0][0] >= LINK_AUTO:
+                if scored and scored[0][0] >= MATCH_PARTIAL:
                     best = (scored[0][0], scored[0][1], "text")
             if best is None:
                 n, scored = idx.find(h["ar"], only_coll=coll_id["ahmad"])
@@ -521,8 +555,13 @@ def main() -> None:
         def nkey(n: str) -> str:  # sunnah.com URLs write "394a" for the label "394 a"
             return re.sub(r"\s+", "", n).lower()
 
-        for hid, cid, scheme, num in tgt.execute("select hadith_id, collection_id, scheme, number from hadith_numbers"):
+        base_lookup = defaultdict(list)  # "muslim:780" names the group "780 a", "780 b", ... -> the first
+        for hid, cid, scheme, num in tgt.execute(
+                "select hadith_id, collection_id, scheme, number from hadith_numbers order by number, hadith_id"):
             num_lookup[(cid, scheme, nkey(num))].append(hid)
+            m = re.fullmatch(r"(\d+)\s*[a-z]", num)
+            if scheme == "sunnah" and m:
+                base_lookup[(cid, m.group(1))].append(hid)
         link_rows, skipped_links = {}, Counter()
         for urn, href in hlinks:
             h = H[urn]
@@ -537,7 +576,8 @@ def main() -> None:
             if m1 and m1.group(1) in coll_id:
                 cid = coll_id[m1.group(1)]
                 target = (num_lookup.get((cid, "sunnah", nkey(m1.group(2))))
-                          or num_lookup.get((cid, "risala", nkey(m1.group(2)))) or [])
+                          or num_lookup.get((cid, "risala", nkey(m1.group(2))))
+                          or base_lookup.get((cid, m1.group(2))) or [])
             elif m2 and m2.group(1) in coll_id:
                 target = num_lookup.get((coll_id[m2.group(1)], "in_book", f"{m2.group(2)}:{m2.group(3)}"), [])
             if not target:
@@ -548,13 +588,14 @@ def main() -> None:
         comp_rows = tgt.execute("""select h.id, c.slug, h.hadith_number, h.text_ar from hadiths h
                 join hadith_collections c on c.id = h.collection_id where c.kind = 'compilation' order by h.id""").fetchall()
         for hid, slug, num, ar in comp_rows:
-            n, scored = idx.find(ar)
+            n, scored = idx.find(ar, quoted=True)
             best_per_coll = {}
             for c, tid in scored:
                 tc = idx.coll[tid]
                 if tc not in best_per_coll:
                     best_per_coll[tc] = (c, tid)
-            strong = [(c, tid) for c, tid in best_per_coll.values() if c >= LINK_AUTO]
+            top = scored[0][0] if scored else 0.0
+            strong = [(c, tid) for c, tid in best_per_coll.values() if c >= max(LINK_AUTO, top - LINK_SPREAD)]
             if strong and n >= LINK_MIN_PAIRS:
                 for c, tid in sorted(strong, reverse=True)[:4]:
                     link_rows.setdefault((hid, tid), ("text_match", round(c, 3), None))
