@@ -125,3 +125,16 @@ def arabic_keyword_search(session: Session, table: str, id_expr: str, text_expr:
            f"ORDER BY top.s + ({rerank}) DESC, top.len LIMIT :k2")
     more = [r.id for r in session.execute(text(sql), params | {"pool": max(RERANK_POOL, limit * 2), "k2": limit * 2})]
     return list(dict.fromkeys(ids + more))[:limit]
+
+
+def arabic_phrase_search(session: Session, table: str, id_expr: str, text_expr: str, phrase: str, limit: int) -> list[int]:
+    """Texts containing the phrase exactly (normalized, words in this order), shortest
+    first. No fill: a wording like «أخذ شماله بيمينه» must find only the texts that
+    say it — the same words scattered through a text are often about something else."""
+    p = re.sub(r"[%_\\]", "", normalize_ar(phrase)).strip()
+    if len(p) < 3:
+        return []
+    norm = AR_NORM(text_expr)
+    return [r[0] for r in session.execute(text(
+        f"SELECT {id_expr} FROM {table} WHERE {norm} LIKE :p ORDER BY length({text_expr}) LIMIT :k"),
+        {"p": f"%{p}%", "k": limit})]

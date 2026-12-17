@@ -66,3 +66,4 @@ class SearchResponse(BaseModel):
     answer: str | None  # Phase 4 (generation) — None until then
     quran: list[AyahOut]
     hadith: list[HadithGroupOut]
+    searched_as: list[str] = []  # the phrases searched when the query was rewritten (Roman Urdu)

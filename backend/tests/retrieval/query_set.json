@@ -63,6 +63,14 @@
     {"id": "ar-sadaqa", "q": "فضل الصدقة", "lang": "ar", "cat": "topic-ar"},
     {"id": "ar-parents", "q": "بر الوالدين", "lang": "ar", "cat": "topic-ar"},
     {"id": "ar-ghiba", "q": "الغيبة", "lang": "ar", "cat": "topic-ar"},
-    {"id": "ar-grave", "q": "عذاب القبر", "lang": "ar", "cat": "topic-ar"}
+    {"id": "ar-grave", "q": "عذاب القبر", "lang": "ar", "cat": "topic-ar"},
+
+    {"id": "ru-hands", "q": "haath choor kar namaz parhny ka tariqa hadess sy sabit hia? jisy asaam ul yadain kahty hian?", "lang": "ur", "cat": "roman-urdu", "expect": ["Sahih al-Bukhari:740", "Sunan Abu Dawud:759", "Jami At-Tirmidhi:252", "Sunan an-Nasa'i:887", "Sunan Abu Dawud:756", "Jami At-Tirmidhi:378"]},
+    {"id": "ru-rafa", "q": "namaz mein rafa yadain karna sunnat hai?", "lang": "ur", "cat": "roman-urdu", "expect": ["Sahih al-Bukhari:736"]},
+    {"id": "ru-gheebat", "q": "gheebat ke bare mein hadees", "lang": "ur", "cat": "roman-urdu", "expect": ["Q:49:12", "Sahih Muslim:2589"]},
+    {"id": "ru-parents", "q": "maa baap ke sath husn e sulook", "lang": "ur", "cat": "roman-urdu", "expect": ["Q:17:23"]},
+    {"id": "ru-istikhara", "q": "istikhara ki dua kya hai", "lang": "ur", "cat": "roman-urdu", "expect": ["Sahih al-Bukhari:1166"]},
+    {"id": "ru-anger", "q": "ghussa aaye to kya karna chahiye", "lang": "ur", "cat": "roman-urdu", "expect": ["Sahih al-Bukhari:6116"]},
+    {"id": "ru-niyyat", "q": "amal ka daromadar niyyat par hai", "lang": "ur", "cat": "roman-urdu", "expect": ["Sahih al-Bukhari:1"]}
   ]
 }

@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.arabic import has_arabic
-from app.repositories.sql_text import arabic_keyword_search, english_keyword_search
+from app.repositories.sql_text import arabic_keyword_search, english_keyword_search, arabic_phrase_search
 
 
 @dataclass(frozen=True)
@@ -117,6 +117,10 @@ class HadithRepository:
         if has_arabic(query):
             return arabic_keyword_search(self.session, "hadiths h", "h.id", "h.text_ar", query, limit)
         return english_keyword_search(self.session, "hadith_translations", "hadith_id", query, limit)
+
+    def phrase_search(self, phrase: str, limit: int) -> list[int]:
+        """Hadith whose Arabic contains this exact wording (see arabic_phrase_search)."""
+        return arabic_phrase_search(self.session, "hadiths h", "h.id", "h.text_ar", phrase, limit)
 
     def find_by_number(self, collection_slug: str, number: str) -> list[tuple[int, str]]:
         """Hadith a typed citation names, best first, as (id, scheme).

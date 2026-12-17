@@ -16,6 +16,7 @@ from app.core.arabic import clean_display_artifacts, normalize_ar
 from app.core.hadith_text import clean_translation
 from app.services.grades import grade_category, passes_category_filter
 from app.services.reference_parser import ReferenceParser
+from app.services.roman_urdu import rewrite as rewrite_roman_urdu
 
 RRF_K = 60  # reciprocal-rank-fusion constant (standard value)
 
@@ -82,6 +83,8 @@ class RetrievalResult:
     grade_filter: list[str] | None
     quran: list[AyahResult] = field(default_factory=list)
     hadith: list[HadithGroup] = field(default_factory=list)
+    # what was actually searched when the query was rewritten (Roman Urdu); empty = as typed
+    searched_as: list[str] = field(default_factory=list)
 
 
 def fuse(ranked_lists: dict[str, list[int]]) -> tuple[list[int], dict[int, float], dict[int, list[str]]]:
@@ -100,7 +103,13 @@ def fuse(ranked_lists: dict[str, list[int]]) -> tuple[list[int], dict[int, float
             via.setdefault(i, []).append(name)
             rank += 1
     order = sorted(score, key=lambda i: -score[i])
+    # "semantic#2" (the same kind of search for another phrasing) reports as "semantic"
+    via = {i: list(dict.fromkeys(n.split("#")[0] for n in names)) for i, names in via.items()}
     return order, score, via
+
+
+def _lists(kind: str, lists: list[list[int]]) -> dict[str, list[int]]:
+    return {(kind if n == 0 else f"{kind}#{n + 1}"): ids for n, ids in enumerate(lists)}
 
 
 def pick_translation(translations: dict, language: str) -> tuple[str | None, str | None]:
@@ -112,6 +121,7 @@ def pick_translation(translations: dict, language: str) -> tuple[str | None, str
 
 _SURAH_NAMES: dict[int, list[str]] = {}  # tiny, never changes — loaded once per process
 MAX_REFERENCE_AYAHS = 20
+MAX_EXACT_HITS = 100  # per wording, and in all past top_k: a cap, not a target
 
 
 class RetrievalService:
@@ -136,20 +146,28 @@ class RetrievalService:
 
     def retrieve(self, query: str, user_language: str = "en", grade_filter: list[str] | None = None,
                  top_k_quran: int = 15, top_k_hadith: int = 25) -> RetrievalResult:
-        qv = self.embedder.embed_query(query)
+        # Roman Urdu ("namaz mein haath bandhna") is searched as English + Arabic
+        # phrases from a fixed glossary; anything else is searched as typed
+        rw = rewrite_roman_urdu(query)
+        texts = rw.queries if rw else [query]
+        wordings = rw.wordings if rw else []
+        later = rw.later if rw else []
+        qvs = [self.embedder.embed_query(t) for t in texts]
         languages = sorted({user_language, "en"})
         ayah_refs, hadith_refs = self._parser().parse(query)
-        result = RetrievalResult(query=query, language=user_language, grade_filter=grade_filter)
-        result.quran = self._quran(query, qv, languages, user_language, top_k_quran, ayah_refs)
-        result.hadith = self._hadith(query, qv, languages, user_language, grade_filter, top_k_hadith, hadith_refs)
+        result = RetrievalResult(query=query, language=user_language, grade_filter=grade_filter,
+                                 searched_as=texts + wordings if rw else [])
+        result.quran = self._quran(texts, qvs, languages, user_language, top_k_quran, ayah_refs)
+        result.hadith = self._hadith(texts, qvs, languages, user_language, grade_filter, top_k_hadith, hadith_refs,
+                                    wordings, later)
         return result
 
     # ---- Quran -------------------------------------------------------------
-    def _quran(self, query, qv, languages, user_language, top_k, refs=()) -> list[AyahResult]:
+    def _quran(self, texts, qvs, languages, user_language, top_k, refs=()) -> list[AyahResult]:
         ref_ids = [i for r in refs for i in self.ayah_repo.find_ids(r.surah, r.ayah_from, r.ayah_to, MAX_REFERENCE_AYAHS)]
-        semantic = self._semantic(qv, "ayah", top_k * 3)
-        keyword = self.ayah_repo.keyword_search(query, top_k * 2)
-        order, score, via = fuse({"semantic": semantic, "keyword": keyword})
+        semantic = [self._semantic(qv, "ayah", top_k * 3) for qv in qvs]
+        keyword = [self.ayah_repo.keyword_search(t, top_k * 2) for t in texts]
+        order, score, via = fuse(_lists("semantic", semantic) | _lists("keyword", keyword))
         for i in ref_ids:
             score.setdefault(i, 0.0)
             via[i] = ["reference"] + [v for v in via.get(i, []) if v != "reference"]
@@ -170,7 +188,7 @@ class RetrievalService:
         return out
 
     # ---- Hadith ------------------------------------------------------------
-    def _hadith(self, query, qv, languages, user_language, grade_filter, top_k, refs=()) -> list[HadithGroup]:
+    def _hadith(self, texts, qvs, languages, user_language, grade_filter, top_k, refs=(), wordings=(), later=()) -> list[HadithGroup]:
         # a hadith asked for by citation comes first and is shown whatever the
         # grade filter — the user named it
         ref_via: dict[int, str] = {}
@@ -179,9 +197,13 @@ class RetrievalService:
                 ref_via.setdefault(i, _reference_label(scheme))
         ref_ids = list(ref_via)
         # over-fetch: the grade filter is applied after fusion
-        semantic = self._semantic(qv, "hadith", top_k * 4)
-        keyword = self.hadith_repo.keyword_search(query, top_k * 2)
-        order, score, via = fuse({"semantic": semantic, "keyword": keyword})
+        semantic = [self._semantic(qv, "hadith", top_k * 4) for qv in qvs]
+        keyword = [self.hadith_repo.keyword_search(t, top_k * 2) for t in texts]
+        # exact wordings the reports use (from the Roman Urdu glossary): each is its own
+        # ranked list, and every text that has one is returned, even past top_k
+        exact = [self.hadith_repo.phrase_search(w, MAX_EXACT_HITS) for w in wordings]
+        exact_ids = {i for lst in exact for i in lst}
+        order, score, via = fuse(_lists("semantic", semantic) | _lists("keyword", keyword + exact))
         top = max(score.values(), default=1.0)
         for i in ref_ids:
             score[i] = top + 1.0
@@ -196,6 +218,14 @@ class RetrievalService:
             r = recs.get(i)
             if i not in hits and r and _passes(r, grade_filter):
                 hits.append(i)
+        extra_exact = [i for i in order if i in exact_ids and i not in hits]
+        for i in extra_exact[:MAX_EXACT_HITS]:
+            r = recs.get(i)
+            if r and _passes(r, grade_filter):
+                hits.append(i)
+        # a nearby topic (e.g. the hands in tashahhud): its reports are listed after the rest, never removed
+        nearby = {i for i in hits if later and i not in exact_ids and i not in ref_via
+                  and any(w in normalize_ar(recs[i].text_ar or "") for w in later)}
         hit_set = set(hits)
 
         # related versions not already fetched
@@ -250,7 +280,7 @@ class RetrievalService:
             # a compilation entry sits inside the report it quotes, after the books
             versions.sort(key=lambda v: (v.kind == "compilation", not v.direct_hit, _coll_rank(v.collection_slug), -v.score))
             out.append(HadithGroup(versions=versions, score=round(max(score[i] for i in members), 5)))
-        out.sort(key=lambda g: -g.score)
+        out.sort(key=lambda g: (all(v.hadith_id in nearby for v in g.versions if v.direct_hit), -g.score))
         return out
 
     @staticmethod
