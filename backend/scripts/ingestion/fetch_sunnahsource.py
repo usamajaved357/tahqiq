@@ -80,6 +80,7 @@ class Client:
         self.interval = 1.0 / rate
         self.max_requests = max_requests
         self.requests = 0
+        self.minute_waits = 0
         self.last = 0.0
         self.saved = self.skipped = self.failed = self.unavailable = 0
         # "not available" answers are remembered so re-runs don't spend quota on them
@@ -98,7 +99,8 @@ class Client:
         query = urllib.parse.urlencode({**params, "api_key": self.key})
         url = f"{self.base}/{endpoint}?{query}"
         delays = [3, 10, 30]
-        for attempt in range(len(delays) + 1):
+        attempt = 0
+        while True:
             if self.max_requests is not None and self.requests >= self.max_requests:
                 raise SystemExit(f"stopped at --max-requests {self.max_requests}")
             wait = self.last + self.interval - time.monotonic()
@@ -117,14 +119,24 @@ class Client:
                 if e.code in (400, 404):
                     raise Unavailable(body.decode("utf-8", "replace")[:300])
                 if e.code == 429:
-                    raise RateLimited(f"{body.decode('utf-8', 'replace')[:200]} "
-                                      f"(retry-after {e.headers.get('Retry-After')} s)")
+                    msg = body.decode("utf-8", "replace")[:200]
+                    retry = e.headers.get("Retry-After") or ""
+                    # Their per-minute limit (60/min) answers 429 too, with a short
+                    # Retry-After: wait it out and carry on. Only the daily quota stops the run.
+                    if "per minute" in msg and retry.isdigit() and int(retry) <= 120 \
+                            and self.minute_waits < 20:
+                        self.minute_waits += 1
+                        print(f"per-minute limit: waiting {int(retry) + 2} s", flush=True)
+                        time.sleep(int(retry) + 2)
+                        continue
+                    raise RateLimited(f"{msg} (retry-after {retry} s)")
                 err = f"HTTP {e.code}"
             except Exception as e:            # network error, timeout, bad JSON
                 err = type(e).__name__ + ": " + str(e)[:200]
-            if attempt < len(delays):
-                time.sleep(delays[attempt])
-        raise RuntimeError(err)
+            if attempt >= len(delays):
+                raise RuntimeError(err)
+            time.sleep(delays[attempt])
+            attempt += 1
 
     def fetch(self, rel: str, endpoint: str, params: dict) -> dict | None:
         """Save endpoint?params to OUT/rel (skip if present); return parsed JSON or None."""
@@ -235,7 +247,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--sections", default=",".join(ALL_SECTIONS))
-    ap.add_argument("--rate", type=float, default=2.0, help="requests per second")
+    ap.add_argument("--rate", type=float, default=0.9, help="requests per second (their limit: 60 a minute)")
     ap.add_argument("--max-requests", type=int, default=1950,
                     help="stop after this many requests (their quota is 2,000 per day)")
     a = ap.parse_args()
