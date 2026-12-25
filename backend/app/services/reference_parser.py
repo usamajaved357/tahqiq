@@ -43,6 +43,8 @@ COLLECTION_ALIASES = {
     "tirmidhi": ["jami at tirmidhi", "jami al tirmidhi", "tirmidhi", "tirmizi", "جامع الترمذي", "سنن الترمذي", "الترمذي"],
     "nasai": ["sunan an nasai", "sunan al nasai", "nasai", "nisai", "سنن النسائي", "النسائي"],
     "ibnmajah": ["sunan ibn majah", "ibn majah", "ibn maja", "سنن ابن ماجه", "ابن ماجه"],
+    # "malik" alone is left out: it is mostly part of a name ("Anas ibn Malik")
+    "malik": ["muwatta imam malik", "muwatta malik", "al muwatta", "muwatta", "mota imam malik", "mota malik", "موطا امام مالك", "موطا مالك", "الموطا", "موطا"],
     "ahmad": ["musnad ahmad", "musnad", "ahmad", "مسند احمد", "المسند", "احمد"],
     "nasai_kubra": ["sunan al kubra", "al sunan al kubra", "as sunan al kubra", "al kubra", "kubra", "السنن الكبري", "الكبري"],
     "adab": ["al adab al mufrad", "adab al mufrad", "adab mufrad", "al adab", "الادب المفرد"],

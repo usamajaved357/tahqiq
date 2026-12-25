@@ -201,6 +201,9 @@ def test_reference_parser():
     assert p.parse("Sahih Muslim 8 a") == ([], [HadithRef("muslim", "8a")])
     assert p.parse("Muslim 8a") == ([], [HadithRef("muslim", "8a")])
     assert p.parse("Hisn al-Muslim 5") == ([], [HadithRef("hisn", "5")])  # not "Muslim 5"
+    assert p.parse("Muwatta Malik 963") == ([], [HadithRef("malik", "963")])
+    assert p.parse("موطأ مالك 963") == ([], [HadithRef("malik", "963")])
+    assert p.parse("Anas ibn Malik 5 things") == ([], [])  # a name, not the Muwatta
     assert p.parse("Riyad as-Salihin 1234") == ([], [HadithRef("riyadussalihin", "1234")])
     assert p.parse("bukhari 1 and muslim 2699") == ([], [HadithRef("bukhari", "1"), HadithRef("muslim", "2699")])
     assert p.parse("Muslim and Christian relations") == ([], [])

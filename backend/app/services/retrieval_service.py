@@ -23,7 +23,7 @@ RRF_K = 60  # reciprocal-rank-fusion constant (standard value)
 # canonical display order for a report's versions (hadith_collections.slug);
 # compilations (which quote the books above) always come after the books
 COLLECTION_ORDER = [
-    "bukhari", "muslim", "abudawud", "tirmidhi", "nasai", "ibnmajah", "ahmad", "nasai_kubra",
+    "bukhari", "muslim", "abudawud", "tirmidhi", "nasai", "ibnmajah", "malik", "ahmad", "nasai_kubra",
     "adab", "shamail", "riyadussalihin", "mishkat", "bulugh", "forty", "hisn", "virtues",
 ]
 

@@ -65,3 +65,10 @@ def test_turkish_edition_markers_removed():
     assert clean_translation("tr", "{…} Bize yine Muhammed b. El-Müsennâ rivayet etti.") == "Bize yine Muhammed b. El-Müsennâ rivayet etti."
     assert clean_translation("tr", "{m-137} Bize Yahya b. Habib rivayet etti.") == "Bize Yahya b. Habib rivayet etti."
     assert clean_translation("tr", "Allah {Rabbiniz} dedi") == "Allah {Rabbiniz} dedi"
+
+
+def test_urdu_footnote_signs_are_hidden():
+    from app.core.hadith_text import clean_translation
+
+    assert clean_translation("ur", "وضو نہیں کرتے تھے ۱؎۔") == "وضو نہیں کرتے تھے۔"
+    assert clean_translation("ur", "بارہ رکعتیں ۱۲ پڑھیں") == "بارہ رکعتیں ۱۲ پڑھیں"

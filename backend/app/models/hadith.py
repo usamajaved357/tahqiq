@@ -124,6 +124,7 @@ class HadithTranslation(Base):
     language_code: Mapped[str] = mapped_column(String(8), nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str | None] = mapped_column(Text)
+    heading: Mapped[str | None] = mapped_column(Text)  # chapter heading as given with this translation
 
 
 class HadithSource(Base):

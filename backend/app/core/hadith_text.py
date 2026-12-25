@@ -55,8 +55,14 @@ MIN_TRANSLATION_CHARS = 20  # a header earlier than this is not after a translat
 _TR_MARKER_RE = re.compile(r"\{\s*(?:…\.?|\.{3,4}|[mMvV]-?\d*(?:-\d+)*)\s*\}")
 
 
+# Urdu (Sunnah Source): "۱؎" signs of footnotes that are not in the data
+_UR_FOOTNOTE_RE = re.compile(r"\s*[۰-۹0-9]*؎")
+
+
 def clean_translation(language: str, text: str | None) -> str:
     s = _MARKUP_RE.sub(" ", text or "")
+    if language == "ur":
+        s = _UR_FOOTNOTE_RE.sub("", s)
     if language == "tr":
         s = _TR_MARKER_RE.sub(" ", s)
         m = _TR_COMMENTARY_RE.search(s)
