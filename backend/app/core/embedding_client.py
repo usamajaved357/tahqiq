@@ -12,11 +12,13 @@ the dimensions instead (PCA to 384) fell to 21/38. 128 bytes per row vs 768
 for e5-small's halfvec(384).
 
 No query/passage prefixes (bge-m3 uses none). Arabic is normalized (no
-tashkeel) on both sides so a typed query and vocalized text meet in one form.
+tashkeel) on both sides so a typed query and vocalized text meet in one form;
+Urdu keeps its own letters (app/core/urdu.py).
 """
 from functools import lru_cache
 
 from app.core.arabic import has_arabic, normalize_ar
+from app.core.urdu import has_urdu, normalize_ur
 
 MODEL_NAME = "BAAI/bge-m3"
 # pinned: the weights the stored embeddings were made with (2026-12-17). A
@@ -26,7 +28,11 @@ EMBEDDING_DIM = 1024
 MAX_SEQ_LENGTH = 512  # tokens; longer hadith texts are embedded by their opening (chain + start of the report)
 
 
-def prepare_text(text: str) -> str:
+def prepare_text(text: str, language: str | None = None) -> str:
+    """`language` is known for stored texts; a typed query (None) is Urdu when
+    it has a letter Arabic lacks."""
+    if language == "ur" or (language is None and has_urdu(text)):
+        return normalize_ur(text)
     return normalize_ar(text) if has_arabic(text) else " ".join((text or "").split())
 
 
@@ -49,9 +55,11 @@ class Embedder:
     def embed_query(self, query: str) -> list[float]:
         return self.model.encode(prepare_text(query), normalize_embeddings=True).tolist()
 
-    def embed_passages(self, texts: list[str], batch_size: int = 32) -> list[list[float]]:
+    def embed_passages(self, texts: list[str], batch_size: int = 32, languages: list[str] | None = None) -> list[list[float]]:
+        """`languages`: each text's language (default: Arabic/Latin rules)."""
+        langs = languages or [""] * len(texts)
         vecs = self.model.encode(
-            [prepare_text(t) for t in texts],
+            [prepare_text(t, lang) for t, lang in zip(texts, langs, strict=True)],
             batch_size=batch_size,
             normalize_embeddings=True,
             show_progress_bar=False,

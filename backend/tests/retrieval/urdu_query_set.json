@@ -1,0 +1,590 @@
+{
+ "note": "Urdu-script questions in everyday wording (not quotations), each with a hadith that answers it. Written 2026-12-26 before the Urdu embeddings existed. The 20 'urdu-heldout' questions were written afterwards, to check choices tuned on the first 45.",
+ "queries": [
+  {
+   "id": "ur-niyyat",
+   "q": "کیا عمل کا ثواب نیت کے مطابق ملتا ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:1"
+   ]
+  },
+  {
+   "id": "ur-love-brother",
+   "q": "جو چیز اپنے لیے پسند کرو وہی دوسرے مسلمان بھائی کے لیے پسند کرو",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:13"
+   ]
+  },
+  {
+   "id": "ur-tongue-hand",
+   "q": "اصل مسلمان وہ ہے جو دوسروں کو تکلیف نہ دے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:10"
+   ]
+  },
+  {
+   "id": "ur-anger",
+   "q": "غصہ کرنے سے منع کرنے والی حدیث",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:6116"
+   ]
+  },
+  {
+   "id": "ur-mother",
+   "q": "ماں کا حق باپ سے زیادہ ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5971"
+   ]
+  },
+  {
+   "id": "ur-gheebat",
+   "q": "غیبت کسے کہتے ہیں",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:2589"
+   ]
+  },
+  {
+   "id": "ur-speak-good",
+   "q": "اچھی بات کہو یا چپ رہو",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:6018"
+   ]
+  },
+  {
+   "id": "ur-fast-lying",
+   "q": "روزے کی حالت میں جھوٹ بولنا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:1903"
+   ]
+  },
+  {
+   "id": "ur-suhoor",
+   "q": "سحری کھانے کی برکت",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:1923"
+   ]
+  },
+  {
+   "id": "ur-miswak",
+   "q": "مسواک کی اہمیت",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:887"
+   ]
+  },
+  {
+   "id": "ur-river",
+   "q": "پانچ نمازیں گناہوں کو ایسے دھوتی ہیں جیسے نہر میں نہانا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:528"
+   ]
+  },
+  {
+   "id": "ur-jamaat",
+   "q": "باجماعت نماز کا ثواب اکیلے نماز سے کتنا زیادہ ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:645"
+   ]
+  },
+  {
+   "id": "ur-tahajjud",
+   "q": "رات کے آخری حصے میں اللہ کا آسمان دنیا پر آنا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:1145"
+   ]
+  },
+  {
+   "id": "ur-nikah-sunnah",
+   "q": "شادی نہ کرنے کا ارادہ کرنے والے صحابہ کو منع کرنا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5063"
+   ]
+  },
+  {
+   "id": "ur-four-reasons",
+   "q": "بیوی کا انتخاب کرتے وقت دین دار کو ترجیح دینا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5090"
+   ]
+  },
+  {
+   "id": "ur-sale-option",
+   "q": "خریدار اور دکاندار کو سودا ختم کرنے کا اختیار کب تک ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:2079"
+   ]
+  },
+  {
+   "id": "ur-right-hand",
+   "q": "کھانا کھانے کے آداب بچوں کو سکھانا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5376"
+   ]
+  },
+  {
+   "id": "ur-dog-water",
+   "q": "پیاسے کتے کو پانی پلانے پر بخشش",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:3467"
+   ]
+  },
+  {
+   "id": "ur-cat",
+   "q": "بلی کو بھوکا رکھنے پر عورت کو عذاب",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:3482"
+   ]
+  },
+  {
+   "id": "ur-illness",
+   "q": "بیماری اور پریشانی سے گناہ معاف ہوتے ہیں",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5641, 5642"
+   ]
+  },
+  {
+   "id": "ur-cure",
+   "q": "ہر مرض کا علاج موجود ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5678"
+   ]
+  },
+  {
+   "id": "ur-black-seed",
+   "q": "کلونجی کے فائدے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5688"
+   ]
+  },
+  {
+   "id": "ur-two-blessings",
+   "q": "صحت اور فرصت کی قدر",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:6412"
+   ]
+  },
+  {
+   "id": "ur-wali",
+   "q": "اللہ کے دوست سے دشمنی رکھنے والے کا انجام",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:6502"
+   ]
+  },
+  {
+   "id": "ur-husn-zann",
+   "q": "اللہ کے ساتھ اچھا گمان رکھنا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:7405"
+   ]
+  },
+  {
+   "id": "ur-after-death",
+   "q": "مرنے کے بعد کن اعمال کا ثواب جاری رہتا ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:1631"
+   ]
+  },
+  {
+   "id": "ur-knowledge-path",
+   "q": "علم حاصل کرنے کے لیے سفر کرنے کی فضیلت",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:2699 a"
+   ]
+  },
+  {
+   "id": "ur-learn-quran",
+   "q": "قرآن سیکھنے اور سکھانے والا سب سے بہتر ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5027"
+   ]
+  },
+  {
+   "id": "ur-munafiq",
+   "q": "منافق کی نشانیاں",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:33"
+   ]
+  },
+  {
+   "id": "ur-seven-sins",
+   "q": "ہلاک کر دینے والے بڑے گناہ",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:2766"
+   ]
+  },
+  {
+   "id": "ur-cheating",
+   "q": "دھوکہ دینے والا ہم میں سے نہیں",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:102"
+   ]
+  },
+  {
+   "id": "ur-riba",
+   "q": "سود لینے اور دینے والے پر لعنت",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:1598"
+   ]
+  },
+  {
+   "id": "ur-garlic",
+   "q": "لہسن کھا کر مسجد آنے کی ممانعت",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:853"
+   ]
+  },
+  {
+   "id": "ur-muslim-rights",
+   "q": "ایک مسلمان کے دوسرے مسلمان پر حقوق",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:1240"
+   ]
+  },
+  {
+   "id": "ur-shade",
+   "q": "قیامت کے دن عرش کے سائے میں کون لوگ ہوں گے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:660"
+   ]
+  },
+  {
+   "id": "ur-naseeha",
+   "q": "دین خیر خواہی کا نام ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:55 a"
+   ]
+  },
+  {
+   "id": "ur-birr-ithm",
+   "q": "نیکی اور گناہ کی پہچان",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:2553 a"
+   ]
+  },
+  {
+   "id": "ur-truth",
+   "q": "سچائی جنت کی طرف لے جاتی ہے",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:6094"
+   ]
+  },
+  {
+   "id": "ur-conceal",
+   "q": "مسلمان کے عیب چھپانے کا اجر",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:2442"
+   ]
+  },
+  {
+   "id": "ur-halal-dua",
+   "q": "حرام کھانے والے کی دعا قبول نہیں ہوتی",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih Muslim:1015"
+   ]
+  },
+  {
+   "id": "ur-hajj",
+   "q": "حج کرنے سے تمام گناہ مٹ جاتے ہیں",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:1521"
+   ]
+  },
+  {
+   "id": "ur-bad-prayer",
+   "q": "جلدی جلدی نماز پڑھنے والے کو دوبارہ نماز پڑھنے کا حکم",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:757"
+   ]
+  },
+  {
+   "id": "ur-fatiha",
+   "q": "سورہ فاتحہ کے بغیر نماز",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:756"
+   ]
+  },
+  {
+   "id": "ur-mercy-kids",
+   "q": "بچوں کو پیار سے چومنا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:5997"
+   ]
+  },
+  {
+   "id": "ur-road-harm",
+   "q": "راستے سے تکلیف دہ چیز ہٹانا",
+   "lang": "ur",
+   "cat": "urdu",
+   "expect": [
+    "Sahih al-Bukhari:2472"
+   ]
+  },
+  {
+   "id": "ur-new-01",
+   "q": "جھوٹی قسم کھا کر مال بیچنا",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:2088"
+   ]
+  },
+  {
+   "id": "ur-new-02",
+   "q": "پیشاب کے چھینٹوں سے نہ بچنے پر قبر کا عذاب",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:216"
+   ]
+  },
+  {
+   "id": "ur-new-03",
+   "q": "عورتوں کو صدقہ دینے کی ترغیب",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:304"
+   ]
+  },
+  {
+   "id": "ur-new-04",
+   "q": "بارش کے لیے دعا مانگنا",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:1013"
+   ]
+  },
+  {
+   "id": "ur-new-05",
+   "q": "سورج گرہن کی نماز",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:1044"
+   ]
+  },
+  {
+   "id": "ur-new-06",
+   "q": "نبی ﷺ پر پہلی وحی کیسے آئی",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:3"
+   ]
+  },
+  {
+   "id": "ur-new-07",
+   "q": "یتیم کی پرورش کرنے والے کا درجہ",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:6005"
+   ]
+  },
+  {
+   "id": "ur-new-08",
+   "q": "رشتہ داروں سے تعلق توڑنے والا",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:5984"
+   ]
+  },
+  {
+   "id": "ur-new-09",
+   "q": "تصویر بنانے والوں کا عذاب",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:5950"
+   ]
+  },
+  {
+   "id": "ur-new-10",
+   "q": "کھڑے پانی میں پیشاب کرنا منع ہے",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:239"
+   ]
+  },
+  {
+   "id": "ur-new-11",
+   "q": "غلاموں کے ساتھ اچھا سلوک",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:30"
+   ]
+  },
+  {
+   "id": "ur-new-12",
+   "q": "سجدے میں دعا زیادہ کرنا",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih Muslim:482"
+   ]
+  },
+  {
+   "id": "ur-new-13",
+   "q": "ظلم قیامت کے دن اندھیرا بن جائے گا",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:2447"
+   ]
+  },
+  {
+   "id": "ur-new-14",
+   "q": "مہمان کی خاطر داری کتنے دن",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:6135"
+   ]
+  },
+  {
+   "id": "ur-new-15",
+   "q": "جنت میں سب سے آخر میں داخل ہونے والا آدمی",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:6571"
+   ]
+  },
+  {
+   "id": "ur-new-16",
+   "q": "طاقتور مومن کمزور مومن سے بہتر ہے",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih Muslim:2664"
+   ]
+  },
+  {
+   "id": "ur-new-17",
+   "q": "مسکرا کر ملنا بھی نیکی ہے",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih Muslim:2626"
+   ]
+  },
+  {
+   "id": "ur-new-18",
+   "q": "حیا ایمان کا حصہ ہے",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:24"
+   ]
+  },
+  {
+   "id": "ur-new-19",
+   "q": "جمعہ کے دن غسل کرنا",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:877"
+   ]
+  },
+  {
+   "id": "ur-new-20",
+   "q": "بغیر علم کے فتویٰ دینے والے گمراہ علماء",
+   "lang": "ur",
+   "cat": "urdu-heldout",
+   "expect": [
+    "Sahih al-Bukhari:100"
+   ]
+  }
+ ]
+}

@@ -12,11 +12,17 @@ class FakeEmbedder:
 
 
 class FakeEmbeddings:
-    def __init__(self, ayah=(), hadith=()):
+    def __init__(self, ayah=(), hadith=(), hadith_ur=()):
         self.hits = {"ayah": list(ayah), "hadith": list(hadith)}
+        self.hadith_ur = list(hadith_ur)
 
-    def search(self, vector, source_type, limit):
+    def search(self, vector, source_type, limit, languages):
+        assert languages == ("ar", "en")
         return [VectorHit(i, "ar", 0.9 - n / 100) for n, i in enumerate(self.hits[source_type][:limit])]
+
+    def search_preferring(self, vector, source_type, limit, language):
+        assert (source_type, language) == ("hadith", "ur")
+        return [VectorHit(i, "ur", 0.9) for i in self.hadith_ur[:limit]]
 
 
 class FakeAyahs:
@@ -312,3 +318,12 @@ def test_other_english_translations_add_ayahs_without_pushing_the_main_ones_out(
     out = svc.retrieve("usury", "en").quran
     assert out[0].ayah_id == 2 and {a.ayah_id for a in out} == {1, 2, 3, 4}
     assert next(a for a in out if a.ayah_id == 4).matched_by == ["keyword"]
+
+
+def test_urdu_texts_are_searched_only_for_a_question_in_urdu_script():
+    recs = {i: H(i, "Sahih al-Bukhari", i) for i in (1, 2, 3)}
+    s = RetrievalService(FakeEmbedder(), FakeEmbeddings(hadith=[1, 2], hadith_ur=[3, 2]), FakeAyahs({}), FakeHadith(recs, keyword=[1]))
+    found = lambda q: [g.versions[0].hadith_id for g in s.retrieve(q).hadith]
+    assert found("روزے میں جھوٹ بولنا") == [3, 2]         # and no keyword list
+    assert found("lying while fasting") == [1, 2]
+    assert found("قول الزور والصائم") == [1, 2]           # Arabic

@@ -72,3 +72,23 @@ def test_urdu_footnote_signs_are_hidden():
 
     assert clean_translation("ur", "وضو نہیں کرتے تھے ۱؎۔") == "وضو نہیں کرتے تھے۔"
     assert clean_translation("ur", "بارہ رکعتیں ۱۲ پڑھیں") == "بارہ رکعتیں ۱۲ پڑھیں"
+
+
+def test_urdu_keeps_its_letters_and_arabic_is_still_unified():
+    from app.core.embedding_client import prepare_text
+    assert prepare_text("آپ ﷺ نے فرمایا") == "آپ صلی اللہ علیہ وسلم نے فرمایا"
+    assert prepare_text("سورۂ فاتحہ پڑھی گئی") == "سورۂ فاتحہ پڑھی گئی"
+    assert prepare_text("الْأَعْمَالُ بِالنِّيَّةِ") == "الاعمال بالنيه"
+    assert prepare_text("الأعمال", "ur") == "الأعمال"     # a stored Urdu text, known to be Urdu
+    assert prepare_text("  two   words ") == "two words"
+
+
+def test_urdu_narrator_chain_is_left_out_of_the_embedding():
+    from app.core.urdu import without_chain
+    chain = "ہم سے سلیمان بن حرب نے بیان کیا ، کہا ہم سے حماد نے بیان کیا ، ان سے ثابت نے اور ان سے انس بن مالک "
+    report = "رضی اللہ عنہ نے بیان کیا کہ نبی کریم صلی اللہ علیہ وسلم نے فرمایا سحری کھاؤ کہ سحری میں برکت ہوتی ہے"
+    assert without_chain(chain + report) == "سے انس بن مالک " + report
+    # no chain, or nothing left after it: unchanged
+    short = "انس رضی اللہ عنہ کہتے ہیں کہ رسول اللہ صلی اللہ علیہ وسلم نے فرمایا سحری کھاؤ"
+    assert without_chain(short) == short
+    assert without_chain(chain + "رضی اللہ عنہ نے یہی بیان کیا") == chain + "رضی اللہ عنہ نے یہی بیان کیا"

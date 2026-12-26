@@ -14,11 +14,13 @@ from typing import Protocol
 
 from app.core.arabic import clean_display_artifacts, normalize_ar
 from app.core.hadith_text import clean_translation
+from app.core.urdu import has_urdu
 from app.services.grades import grade_category, passes_category_filter
 from app.services.reference_parser import ReferenceParser
 from app.services.roman_urdu import rewrite as rewrite_roman_urdu
 
 RRF_K = 60  # reciprocal-rank-fusion constant (standard value)
+BASE_LANGUAGES = ("ar", "en")  # what a question is matched against, unless it is in Urdu script
 
 # canonical display order for a report's versions (hadith_collections.slug);
 # compilations (which quote the books above) always come after the books
@@ -135,8 +137,10 @@ class RetrievalService:
         self.hadith_repo = hadith_repo
         self.min_similarity = min_similarity
 
-    def _semantic(self, qv, source_type: str, limit: int) -> list[int]:
-        return [h.source_id for h in self.embedding_repo.search(qv, source_type, limit)
+    def _semantic(self, qv, source_type: str, limit: int, prefer: str | None = None) -> list[int]:
+        found = (self.embedding_repo.search_preferring(qv, source_type, limit, prefer) if prefer
+                 else self.embedding_repo.search(qv, source_type, limit, BASE_LANGUAGES))
+        return [h.source_id for h in found
                 if self.min_similarity is None or h.similarity >= self.min_similarity]
 
     def _parser(self) -> ReferenceParser:
@@ -198,8 +202,12 @@ class RetrievalService:
                 ref_via.setdefault(i, _reference_label(scheme))
         ref_ids = list(ref_via)
         # over-fetch: the grade filter is applied after fusion
-        semantic = [self._semantic(qv, "hadith", top_k * 4) for qv in qvs]
-        keyword = [self.hadith_repo.keyword_search(t, top_k * 2) for t in texts]
+        # A question in Urdu script is matched to each hadith's Urdu translation, or to its
+        # Arabic/English where there is none (Musnad Ahmad, al-Kubra). No keyword list for it:
+        # the keyword index is Arabic, and Urdu words that happen to occur there mean little.
+        # On 65 questions (docs/SEARCH.md) this found 54, against 36 with Arabic/English only.
+        semantic = [self._semantic(qv, "hadith", top_k * 4, "ur" if has_urdu(t) else None) for t, qv in zip(texts, qvs)]
+        keyword = [self.hadith_repo.keyword_search(t, top_k * 2) for t in texts if not has_urdu(t)]
         # exact wordings the reports use (from the Roman Urdu glossary): each is its own
         # ranked list, and every text that has one is returned, even past top_k
         exact = [self.hadith_repo.phrase_search(w, MAX_EXACT_HITS) for w in wordings]

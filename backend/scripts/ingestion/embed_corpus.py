@@ -3,14 +3,15 @@ stored as sign bits (app/core/embedding_client.py).
 
   ayah   : Arabic (text_ar_search — standard orthography; Uthmani text_ar
            only if that is empty) + English (Saheeh International)
-  hadith : Arabic text + English translation where one exists
+  hadith : Arabic text + English and Urdu translations where they exist
            (Musnad Ahmad / Sunan al-Kubra have Arabic only)
 
 Back-reference stubs ("بهذا الإسناد مثله", "As above") are not embedded —
 see app/core/hadith_text.py.
 
-metadata = {"lang": "ar"|"en", ...} — retrieval searches all languages and
-keeps each source's best match, so a query in any language can hit either.
+metadata = {"lang": "ar"|"en"|"ur", ...} — retrieval matches a question
+against Arabic + English, and one in Urdu script against each hadith's Urdu text
+where it has one (app/services/retrieval_service.py).
 
 Reads ayahs from DATABASE_URL and hadith from HADITH_DATABASE_URL; WRITES to
 DATABASE_URL's embeddings table. Refuses a non-local DATABASE_URL unless
@@ -31,7 +32,8 @@ from sqlalchemy import func, insert, select, text
 
 from app.core.config import settings
 from app.core.embedding_client import get_embedder, to_bits
-from app.core.hadith_text import is_reference_stub
+from app.core.hadith_text import clean_translation, is_reference_stub
+from app.core.urdu import without_chain
 from app.models.embedding import Embedding
 from app.models.hadith import Hadith, HadithBook, HadithCollection, HadithTranslation
 from app.models.quran import Ayah, Surah, Translation
@@ -71,7 +73,8 @@ def hadith_items() -> list[tuple[str, int, str, dict]]:
             .join(HadithBook, Hadith.book_id == HadithBook.id)
             .join(HadithCollection, HadithBook.collection_id == HadithCollection.id)
         ).all()
-        en = dict(s.execute(select(HadithTranslation.hadith_id, HadithTranslation.text).where(HadithTranslation.language_code == "en")).all())
+        en, ur = (dict(s.execute(select(HadithTranslation.hadith_id, HadithTranslation.text)
+                                 .where(HadithTranslation.language_code == lang)).all()) for lang in ("en", "ur"))
     items = []
     for hid, text_ar, coll in rows:
         if is_reference_stub(text_ar, en.get(hid)):
@@ -80,6 +83,9 @@ def hadith_items() -> list[tuple[str, int, str, dict]]:
             items.append(("hadith", hid, text_ar, {"lang": "ar", "collection": coll}))
         if en.get(hid, "").strip():
             items.append(("hadith", hid, en[hid], {"lang": "en", "collection": coll}))
+        # Urdu without the "۱؎" signs of footnotes we do not have, nor the narrator chain
+        if text_ur := without_chain(clean_translation("ur", ur.get(hid))):
+            items.append(("hadith", hid, text_ur, {"lang": "ur", "collection": coll}))
     return items
 
 
@@ -121,7 +127,7 @@ def main() -> None:
     t0 = time.time()
     for start in range(0, len(todo), BATCH):
         chunk = todo[start : start + BATCH]
-        vecs = embedder.embed_passages([t for _, _, t, _ in chunk])
+        vecs = embedder.embed_passages([t for _, _, t, _ in chunk], languages=[m["lang"] for *_, m in chunk])
         with db_session() as s:
             s.execute(insert(Embedding), [
                 {"source_type": st, "source_id": sid, "embedding": to_bits(v), "metadata_": meta}
