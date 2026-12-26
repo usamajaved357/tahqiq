@@ -14,7 +14,9 @@ from app.models.hadith import (
     HadithTranslation,
     Narrator,
 )
-from app.models.quran import Ayah, Surah, Tafsir, Translation
+from app.models.quran import (
+    Ayah, QuranEdition, QuranTopic, QuranTopicAyah, QuranWord, Surah, Tafsir, TafsirAyah, Translation,
+)
 from app.models.user import Bookmark, Flag, QueryHistory, User
 
 __all__ = [
@@ -34,8 +36,13 @@ __all__ = [
     "HadithTranslation",
     "Narrator",
     "Ayah",
+    "QuranEdition",
+    "QuranTopic",
+    "QuranTopicAyah",
+    "QuranWord",
     "Surah",
     "Tafsir",
+    "TafsirAyah",
     "Translation",
     "Bookmark",
     "Flag",

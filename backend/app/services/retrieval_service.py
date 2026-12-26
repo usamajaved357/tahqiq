@@ -167,6 +167,7 @@ class RetrievalService:
         ref_ids = [i for r in refs for i in self.ayah_repo.find_ids(r.surah, r.ayah_from, r.ayah_to, MAX_REFERENCE_AYAHS)]
         semantic = [self._semantic(qv, "ayah", top_k * 3) for qv in qvs]
         keyword = [self.ayah_repo.keyword_search(t, top_k * 2) for t in texts]
+        keyword += [self.ayah_repo.keyword_search_other_english(t, top_k * 2) for t in texts]
         order, score, via = fuse(_lists("semantic", semantic) | _lists("keyword", keyword))
         for i in ref_ids:
             score.setdefault(i, 0.0)

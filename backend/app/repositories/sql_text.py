@@ -44,21 +44,22 @@ def arabic_terms(query: str) -> list[str]:
 
 COMMON_SHARE = 0.10  # a word in more than 10% of texts only re-ranks, never selects
 RERANK_POOL = 200  # candidates re-scored with the common words
-_EN_ROWS: dict[str, int] = {}  # English rows per table — only shapes the weights, loaded once per process
+_EN_ROWS: dict[tuple[str, str], int] = {}  # English rows per table and filter — only shapes the weights, loaded once per process
 
 
-def english_keyword_search(session: Session, table: str, id_col: str, query: str, limit: int) -> list[int]:
+def english_keyword_search(session: Session, table: str, id_col: str, query: str, limit: int, only: str = "") -> list[int]:
     """Ids of English texts (table has language_code, text) matching the query,
     best first: sum of the matched words' IDF, then shorter texts.
+    only: a fixed SQL condition on t (never user input) to search some of the texts.
 
     Two round trips, both on the GIN index over to_tsvector('english', text):
     per-word document counts, then candidates from the words that are not
     common, re-scored with the common words over the best RERANK_POOL only."""
     vec = "to_tsvector('english', t.text)"  # the expression the GIN index is on
-    where = "t.language_code = 'en'"
-    if table not in _EN_ROWS:
-        _EN_ROWS[table] = session.execute(text(f"SELECT count(*) FROM {table} t WHERE {where}")).scalar() or 1
-    n = _EN_ROWS[table]
+    where = "t.language_code = 'en'" + (f" AND {only}" if only else "")
+    if (table, only) not in _EN_ROWS:
+        _EN_ROWS[table, only] = session.execute(text(f"SELECT count(*) FROM {table} t WHERE {where}")).scalar() or 1
+    n = _EN_ROWS[table, only]
     rows = session.execute(text(
         f"SELECT l, (SELECT count(*) FROM {table} t WHERE {where} AND {vec} @@ plainto_tsquery('simple', l)) AS df "
         "FROM unnest(tsvector_to_array(to_tsvector('english', :q))) AS l"), {"q": query}).all()
@@ -70,16 +71,18 @@ def english_keyword_search(session: Session, table: str, id_col: str, query: str
     common = [lx for lx in idf if lx not in selecting]
     words = selecting + common
     params = {f"l{i}": lx for i, lx in enumerate(words)} | {"k": limit, "pool": max(RERANK_POOL, limit)}
+    # one hit per (id, word): an ayah has several English translations, and a word
+    # they share must not count once per translation
     hits = " UNION ALL ".join(
-        f"SELECT t.{id_col} AS id, length(t.text) AS len, {idf[lx]:.4f} AS w FROM {table} t "
-        f"WHERE {where} AND {vec} @@ plainto_tsquery('simple', :l{i})" for i, lx in enumerate(selecting))
+        f"SELECT t.{id_col} AS id, min(length(t.text)) AS len, {idf[lx]:.4f} AS w FROM {table} t "
+        f"WHERE {where} AND {vec} @@ plainto_tsquery('simple', :l{i}) GROUP BY t.{id_col}" for i, lx in enumerate(selecting))
     rerank = " + ".join(f"{idf[lx]:.4f} * ({vec} @@ plainto_tsquery('simple', :l{len(selecting) + j}))::int"
                         for j, lx in enumerate(common)) or "0"
     sql = (f"WITH hits AS ({hits}), top AS (SELECT id, min(len) AS len, sum(w) AS s FROM hits GROUP BY id "
            f"ORDER BY sum(w) DESC, min(len) LIMIT :pool) "
            f"SELECT top.id FROM top JOIN {table} t ON t.{id_col} = top.id AND {where} "
-           f"ORDER BY top.s + ({rerank}) DESC, top.len LIMIT :k")
-    return list(dict.fromkeys(r.id for r in session.execute(text(sql), params)))
+           f"GROUP BY top.id, top.s, top.len ORDER BY top.s + max({rerank}) DESC, top.len LIMIT :k")
+    return [r.id for r in session.execute(text(sql), params)]
 
 
 AR_SELECT_SHARE = 0.01  # only a word in <= 1% of texts may select one; the rest only re-rank

@@ -20,8 +20,11 @@ class FakeEmbeddings:
 
 
 class FakeAyahs:
-    def __init__(self, recs, keyword=()):
-        self.recs, self.kw = recs, list(keyword)
+    def __init__(self, recs, keyword=(), other_english=()):
+        self.recs, self.kw, self.other = recs, list(keyword), list(other_english)
+
+    def keyword_search_other_english(self, query, limit):
+        return self.other[:limit]
 
     def get_many(self, ids, languages):
         return {i: self.recs[i] for i in ids if i in self.recs}
@@ -300,3 +303,12 @@ def test_citation_lookup_rules():
     # Musnad Ahmad: the Risala number first
     rows = [(5, "sunnah", "4863"), (6, "risala", "4863")]
     assert pick_citation(rows, "ahmad", ["4863"]) == [(6, "risala")]
+
+
+def test_other_english_translations_add_ayahs_without_pushing_the_main_ones_out():
+    ayahs = {i: AyahRecord(i, 2, "البقرة", "Al-Baqara", i, "نص", {"en": ("Saheeh International", "text")}) for i in range(1, 6)}
+    svc = RetrievalService(FakeEmbedder(), FakeEmbeddings(ayah=[1, 2]), FakeAyahs(ayahs, keyword=[2, 3], other_english=[4, 2]),
+                           FakeHadith({}))
+    out = svc.retrieve("usury", "en").quran
+    assert out[0].ayah_id == 2 and {a.ayah_id for a in out} == {1, 2, 3, 4}
+    assert next(a for a in out if a.ayah_id == 4).matched_by == ["keyword"]

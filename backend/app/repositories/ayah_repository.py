@@ -6,6 +6,9 @@ from sqlalchemy.orm import Session
 from app.core.arabic import has_arabic
 from app.repositories.sql_text import arabic_keyword_search, english_keyword_search
 
+# The English translation we show and embed. The others are searched as their own list.
+MAIN_ENGLISH = "Saheeh International"
+
 
 @dataclass
 class AyahRecord:
@@ -63,4 +66,15 @@ class AyahRepository:
         if has_arabic(query):
             # standard-orthography text: Uthmani text_ar never matches typed Arabic
             return arabic_keyword_search(self.session, "ayahs a", "a.id", "coalesce(a.text_ar_search, a.text_ar)", query, limit)
-        return english_keyword_search(self.session, "translations", "ayah_id", query, limit)
+        return english_keyword_search(self.session, "translations", "ayah_id", query, limit,
+                                      only=f"t.translator = '{MAIN_ENGLISH}'")
+
+    def keyword_search_other_english(self, query: str, limit: int) -> list[int]:
+        """The same search over the other English translations: another translator's word
+        ("usury", "veils") finds ayahs the main one words differently. A separate list,
+        because mixing them in one ranking let a word that means something else in one
+        translation push good matches of the main one out."""
+        if has_arabic(query):
+            return []
+        return english_keyword_search(self.session, "translations", "ayah_id", query, limit,
+                                      only=f"t.translator <> '{MAIN_ENGLISH}'")
