@@ -14,6 +14,9 @@ from app.models.hadith import (
     HadithTranslation,
     Narrator,
 )
+from app.models.library import (
+    AllahName, Article, ArticleBlock, ArticleCitation, BabyName, Dua, DuaSection, DuaSource, DuaTranslation, Kalima,
+)
 from app.models.quran import (
     Ayah, QuranEdition, QuranTopic, QuranTopicAyah, QuranWord, Surah, Tafsir, TafsirAyah, Translation,
 )
@@ -35,6 +38,16 @@ __all__ = [
     "HadithSource",
     "HadithTranslation",
     "Narrator",
+    "AllahName",
+    "Article",
+    "ArticleBlock",
+    "ArticleCitation",
+    "BabyName",
+    "Dua",
+    "DuaSection",
+    "DuaSource",
+    "DuaTranslation",
+    "Kalima",
     "Ayah",
     "QuranEdition",
     "QuranTopic",
